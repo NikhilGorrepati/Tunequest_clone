@@ -1,7 +1,7 @@
 ### 🚀 How to join the TuneQuest Repo
 
 **Prerequisites:**
-Ensure you have **Git**, **Python**, and **Node.js** installed already.
+Ensure you have **Git**, **Python**, and **Node.js** installed already. 
 
 #### Step 1: Install `uv` (Our Python Package Manager)
 *We use `uv` instead of standard pip/venv because it is faster and manages lockfiles automatically.*
