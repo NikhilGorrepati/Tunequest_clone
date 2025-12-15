@@ -1,0 +1,38 @@
+name: Deploy Frontend to Azure
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-deploy.yml'
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v3
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '20'
+
+    - name: Build Project
+      run: |
+        cd frontend
+        npm ci
+        npm run build
+
+    - name: Upload to Azure Blob Storage
+      uses: azure/CLI@v1
+      with:
+        inlineScript: |
+          az storage blob upload-batch \
+            --destination '$web' \
+            --source frontend/dist \
+            --account-name tunequeststorage \
+            --account-key ${{ secrets.AZURE_STORAGE_KEY }} \
+            --overwrite
