@@ -27,3 +27,4 @@ frontend/.output/
 *.wav
 *.flac
 *.stems
+spec.md
