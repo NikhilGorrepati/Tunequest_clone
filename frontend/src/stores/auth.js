@@ -4,6 +4,7 @@ import { ref } from 'vue'
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null)
   const token = ref(localStorage.getItem('access_token') || null)
+  const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
   async function login(username, password) {
     // 1. Prepare form data (OAuth2 standard)
@@ -11,8 +12,8 @@ export const useAuthStore = defineStore('auth', () => {
     formData.append('username', username)
     formData.append('password', password)
 
-    // 2. Send request to your FastAPI backend
-    const res = await fetch('http://localhost:8000/auth/login', {
+    // 2. Send request to the correct API URL
+    const res = await fetch(`${apiUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: formData
@@ -35,7 +36,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function fetchUser() {
     if (!token.value) return
 
-    const res = await fetch('http://localhost:8000/users/me', {
+    const res = await fetch(`${apiUrl}/users/me`, {
       headers: { 'Authorization': `Bearer ${token.value}` }
     })
 
