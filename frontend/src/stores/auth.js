@@ -1,30 +1,34 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null)
-  const token = ref(localStorage.getItem('jwt_token') || null)
-  const router = useRouter()
+  const token = ref(localStorage.getItem('access_token') || null)
 
   async function login(username, password) {
-    const formData = new FormData()
+    // 1. Prepare form data (OAuth2 standard)
+    const formData = new URLSearchParams()
     formData.append('username', username)
     formData.append('password', password)
 
-    // CHANGE URL TO YOUR AZURE URL IN PROD
+    // 2. Send request to your FastAPI backend
     const res = await fetch('http://localhost:8000/auth/login', {
       method: 'POST',
-      body: formData,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formData
     })
 
-    if (!res.ok) throw new Error('Login failed')
+    if (!res.ok) {
+      const error = await res.json()
+      throw new Error(error.detail || 'Login failed')
+    }
 
+    // 3. Save token
     const data = await res.json()
     token.value = data.access_token
-    localStorage.setItem('jwt_token', data.access_token)
-
-    // Fetch user details immediately
+    localStorage.setItem('access_token', data.access_token)
+    
+    // 4. Fetch User Details immediately
     await fetchUser()
   }
 
@@ -32,12 +36,13 @@ export const useAuthStore = defineStore('auth', () => {
     if (!token.value) return
 
     const res = await fetch('http://localhost:8000/users/me', {
-      headers: { Authorization: `Bearer ${token.value}` },
+      headers: { 'Authorization': `Bearer ${token.value}` }
     })
 
     if (res.ok) {
       user.value = await res.json()
     } else {
+      // Token invalid/expired
       logout()
     }
   }
@@ -45,8 +50,7 @@ export const useAuthStore = defineStore('auth', () => {
   function logout() {
     token.value = null
     user.value = null
-    localStorage.removeItem('jwt_token')
-    // router.push('/login') // Uncomment if you have router access here
+    localStorage.removeItem('access_token')
   }
 
   return { user, token, login, logout, fetchUser }

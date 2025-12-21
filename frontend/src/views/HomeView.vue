@@ -1,24 +1,38 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import StemPlayer from '../components/StemPlayer.vue'
+import GameControls from '../components/GameControls.vue'
 
+// State
 const dailySong = ref(null)
 const error = ref(null)
+const isLoading = ref(true)
 
+// Fetch the song from Backend
 const fetchSong = async () => {
   try {
-    // 1. Fetch from your backend
-    // If you are running locally, use localhost.
-    // If deploying, this needs to be your Azure URL.
-    const response = await fetch('http://localhost:8000/daily-song')
+    isLoading.value = true
+    // Use the environment variable for production, fallback to localhost for dev
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
     
-    if (!response.ok) throw new Error("Failed to fetch song")
+    const response = await fetch(`${apiUrl}/daily-song`)
+    
+    if (!response.ok) throw new Error("Failed to connect to backend")
     
     dailySong.value = await response.json()
   } catch (err) {
     console.error(err)
-    error.value = "Could not load the daily song. Is the backend running?"
+    error.value = "Could not load the daily song. Ensure the backend is running."
+  } finally {
+    isLoading.value = false
   }
+}
+
+// Handle Game Over Event (emitted from GameControls)
+const onGameOver = (isWin) => {
+  // Optional: You could stop the audio here if you wanted
+  // const player = document.querySelector('.stem-player') // Example logic
+  console.log(`Game Over! User ${isWin ? 'Won' : 'Lost'}`)
 }
 
 onMounted(() => {
@@ -28,15 +42,29 @@ onMounted(() => {
 
 <template>
   <main>
-    <div v-if="error" class="error">{{ error }}</div>
-    
-    <div v-else-if="dailySong">
-      <StemPlayer :song="dailySong" />
+    <!-- Error State -->
+    <div v-if="error" class="error-container">
+      <div class="error">{{ error }}</div>
+      <button @click="fetchSong" class="retry-btn">Retry Connection</button>
     </div>
     
-    <div v-else class="loading">
+    <!-- Loading State -->
+    <div v-else-if="isLoading" class="loading">
       <div class="spinner"></div>
-      <p>Connecting to TuneQuest Server...</p>
+      <p>Loading Daily Challenge...</p>
+    </div>
+
+    <!-- Game State -->
+    <div v-else-if="dailySong" class="game-container">
+      <!-- 1. The Audio Player (Top) -->
+      <StemPlayer :song="dailySong" />
+      
+      <!-- 2. The Guessing Interface (Bottom) -->
+      <GameControls 
+        :correctSongId="dailySong._id || dailySong.id" 
+        :correctTitle="dailySong.title"
+        @game-over="onGameOver" 
+      />
     </div>
   </main>
 </template>
@@ -48,29 +76,60 @@ main {
   align-items: center;
   justify-content: center;
   width: 100%;
+  min-height: 80vh;
+}
+
+.game-container {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  width: 100%;
+  max-width: 600px;
+  align-items: center;
+}
+
+/* Error Styling */
+.error-container {
+  text-align: center;
 }
 
 .error {
   color: #ff6b6b;
   font-weight: bold;
-  margin-top: 2rem;
-  background: rgba(255, 0, 0, 0.1);
-  padding: 1rem;
+  margin-bottom: 1rem;
+  background: rgba(255, 107, 107, 0.1);
+  padding: 1rem 2rem;
   border-radius: 8px;
+  border: 1px solid rgba(255, 107, 107, 0.3);
 }
 
+.retry-btn {
+  background: #333;
+  color: white;
+  border: 1px solid #555;
+  padding: 0.5rem 1rem;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.retry-btn:hover {
+  background: #444;
+  border-color: #777;
+}
+
+/* Loading Styling */
 .loading {
-  margin-top: 3rem;
   text-align: center;
   color: var(--color-text);
 }
 
 .spinner {
   border: 4px solid rgba(255, 255, 255, 0.1);
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
-  border-left-color: #41b883;
+  border-left-color: #41b883; /* Vue Green */
   animation: spin 1s ease infinite;
   margin: 0 auto 1rem auto;
 }

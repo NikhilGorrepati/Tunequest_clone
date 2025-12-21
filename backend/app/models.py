@@ -1,7 +1,7 @@
-from typing import Optional, List
+from typing import Optional, List, Any
 from datetime import datetime
 from beanie import Document, Link, Indexed
-from pydantic import BaseModel, Field, EmailStr, validator
+from pydantic import BaseModel, Field, validator, model_validator
 import re
 
 # --- Helper Models ---
@@ -17,7 +17,7 @@ class User(Document):
     username: Indexed(str, unique=True) # type: ignore
     email: Indexed(str, unique=True)    # type: ignore
     hashed_password: str
-    role: str = "user"  # "user" or "admin"
+    role: str = "user"
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
     class Settings:
@@ -34,7 +34,8 @@ class User(Document):
 class Song(Document):
     title: Indexed(str) # type: ignore
     artist: Indexed(str) # type: ignore
-    normalized_title: str  # For fuzzy matching (e.g., "billie jean")
+    # Optional in Python so it can be missing initially, but we fill it in the validator
+    normalized_title: Optional[str] = None 
     stems: Stems
     lyrics_segment: Optional[str] = None
     difficulty: int = Field(default=1, ge=1, le=5)
@@ -42,17 +43,19 @@ class Song(Document):
 
     class Settings:
         name = "songs"
-        
-    @validator("normalized_title", always=True, pre=True)
-    def set_normalized_title(cls, v, values):
-        # Auto-generate normalized title if not provided, based on 'title'
-        if v: return v
-        if 'title' in values:
-            return values['title'].lower().replace(" ", "").replace("'", "")
-        return v
+    
+    # Pydantic V2 Validator: Runs BEFORE validation to auto-fill the field
+    @model_validator(mode='before')
+    @classmethod
+    def generate_normalized_title(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            # If normalized_title is missing, create it from the title
+            if not data.get('normalized_title') and data.get('title'):
+                data['normalized_title'] = data['title'].lower().replace(" ", "").replace("'", "")
+        return data
 
 class DailySchedule(Document):
-    date: Indexed(str, unique=True) # type: ignore # Format "YYYY-MM-DD"
+    date: Indexed(str, unique=True) # type: ignore
     song_id: Link[Song]
     mode: str = "standard"
 
