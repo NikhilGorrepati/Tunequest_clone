@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { Howl } from 'howler'
 
 const props = defineProps({
@@ -7,17 +7,37 @@ const props = defineProps({
     type: Object,
     required: true,
   },
+  // Passed from HomeView to track progression (0 to 5)
+  currentGuessCount: {
+    type: Number,
+    default: 0
+  }
 })
 
-// --- NEW: Emit 'started' to trigger the timer in HomeView ---
 const emit = defineEmits(['started'])
-const hasStartedTimer = ref(false)
 
+// --- Progression Configuration ---
+// d: duration in seconds
+// m: volume multipliers for each stem
+const progression = [
+  { d: 2,  m: { drums: 1.0, bass: 0,   other: 0,   vocals: 0   } }, // Guess 1
+  { d: 4,  m: { drums: 1.0, bass: 1.0, other: 0,   vocals: 0   } }, // Guess 2
+  { d: 6,  m: { drums: 1.0, bass: 1.0, other: 1.0, vocals: 0   } }, // Guess 3
+  { d: 8,  m: { drums: 1.0, bass: 1.0, other: 1.0, vocals: 0.3 } }, // Guess 4 (Ghost Vocals)
+  { d: 10, m: { drums: 1.0, bass: 1.0, other: 1.0, vocals: 1.0 } }, // Guess 5
+  { d: 10, m: { drums: 1.0, bass: 1.0, other: 1.0, vocals: 1.0 } }  // Guess 6
+]
+
+const currentRules = computed(() => progression[props.currentGuessCount] || progression[0])
+
+// --- State ---
+const hasStartedTimer = ref(false)
 const isPlaying = ref(false)
 const isLoading = ref(true)
 const players = {} 
 const stems = ['vocals', 'drums', 'bass', 'other']
-let syncInterval = null // For the synchronization engine
+let syncInterval = null 
+let stopTimeout = null // To handle the duration cutoff
 
 const volumes = ref({
   vocals: 1.0,
@@ -28,90 +48,98 @@ const volumes = ref({
 
 const initializeAudio = () => {
   let loadedCount = 0
-
   stems.forEach((stem) => {
     players[stem] = new Howl({
       src: [props.song.stems[stem]],
-      // Technical Note: html5: false uses Web Audio API, which is much 
-      // better for syncing short 10s clips than html5: true (streaming).
       html5: false, 
       preload: true,
-      volume: 1.0,
+      volume: 0, // Start at 0, startPlayback() will set correct volume
       onload: () => {
         loadedCount++
-        if (loadedCount === 4) {
-          isLoading.value = false
-          console.log('All stems loaded and synchronized.')
-        }
+        if (loadedCount === 4) isLoading.value = false
       },
       onend: () => {
-        if (stem === 'vocals') {
-          isPlaying.value = false
-          stopSyncInterval()
-        }
+        if (stem === 'vocals') stopPlayback()
       },
     })
   })
 }
 
-// --- NEW: Synchronization Engine ---
-// Ensures all tracks stay within 50ms of the 'vocals' track
 const startSyncInterval = () => {
   syncInterval = setInterval(() => {
-    // Check if the master track (vocals) is actually playing and has a valid seek time
-    if (!isPlaying.value || !players.vocals || typeof players.vocals.seek() !== 'number') return
-    
+    if (!isPlaying.value || !players.vocals) return
     const masterPos = players.vocals.seek()
-    
     stems.forEach((stem) => {
       if (stem === 'vocals') return
       const currentPos = players[stem].seek()
-      const drift = Math.abs(masterPos - currentPos)
-      
-      if (drift > 0.1) {
-        console.warn(`[SyncEngine] Correcting ${stem} drift: ${drift.toFixed(3)}s`)
+      if (Math.abs(masterPos - currentPos) > 0.1) {
         players[stem].seek(masterPos)
       }
     })
-  }, 3000) 
+  }, 2000) 
 }
 
 const stopSyncInterval = () => {
   if (syncInterval) clearInterval(syncInterval)
 }
 
-const togglePlay = () => {
-  if (isPlaying.value) {
-    stems.forEach((stem) => players[stem].pause())
-    stopSyncInterval()
-  } else {
-    // TRIGGER TIMER: Only emit the first time the user hits play
-    if (!hasStartedTimer.value) {
-      emit('started')
-      hasStartedTimer.value = true
-    }
-
-    // Play all stems
-    stems.forEach((stem) => players[stem].play())
-    startSyncInterval()
+const startPlayback = () => {
+  if (!hasStartedTimer.value) {
+    emit('started')
+    hasStartedTimer.value = true
   }
-  isPlaying.value = !isPlaying.value
+
+  isPlaying.value = true
+  
+  stems.forEach((stem) => {
+    // Final Volume = User's Slider * Progression Multiplier
+    const multiplier = currentRules.value.m[stem]
+    const finalVol = volumes.value[stem] * multiplier
+    
+    players[stem].volume(finalVol)
+    players[stem].play()
+  })
+
+  startSyncInterval()
+
+  // Cut off playback after the allowed duration for this guess
+  stopTimeout = setTimeout(() => {
+    if (isPlaying.value) stopPlayback()
+  }, currentRules.value.d * 1000)
+}
+
+const stopPlayback = () => {
+  isPlaying.value = false
+  if (stopTimeout) clearTimeout(stopTimeout)
+  
+  stems.forEach((stem) => {
+    players[stem].pause()
+    players[stem].seek(0) // Reset to start for next play
+  })
+  stopSyncInterval()
+}
+
+const togglePlay = () => {
+  if (isPlaying.value) stopPlayback()
+  else startPlayback()
 }
 
 const updateVolume = (stem, event) => {
   const newVol = parseFloat(event.target.value)
   volumes.value[stem] = newVol
+  
+  // Real-time update if playing, respecting the multiplier
   if (players[stem]) {
-    players[stem].volume(newVol)
+    const multiplier = currentRules.value.m[stem]
+    players[stem].volume(newVol * multiplier)
   }
 }
 
-onMounted(() => {
-  initializeAudio()
-})
+onMounted(() => initializeAudio())
 
 onUnmounted(() => {
   stopSyncInterval()
+  if (stopTimeout) clearTimeout(stopTimeout)
   stems.forEach((stem) => {
     if (players[stem]) players[stem].unload()
   })
@@ -120,8 +148,12 @@ onUnmounted(() => {
 
 <template>
   <div class="player-card">
-    <!-- Masking the title/artist for the game if it's not solved yet is a good UX idea -->
-    <h2>Daily Challenge</h2>
+    <div class="header-row">
+      <h2>Daily Challenge</h2>
+      <div v-if="!isLoading" class="duration-badge">
+        {{ currentRules.d }}s Clip
+      </div>
+    </div>
 
     <div v-if="isLoading" class="loading-container">
       <div class="spinner"></div>
@@ -130,25 +162,42 @@ onUnmounted(() => {
 
     <div v-else class="controls">
       <button @click="togglePlay" :class="['play-btn', { playing: isPlaying }]">
-        <span v-if="!isPlaying">▶ PLAY CLIP</span>
-        <span v-else>⏸ PAUSE</span>
+        <span v-if="!isPlaying">▶ PLAY {{ currentRules.d }}s CLIP</span>
+        <span v-else>⏸ STOP</span>
       </button>
 
       <div class="mixer">
-        <div v-for="stem in stems" :key="stem" class="stem-control">
-          <label>{{ stem.toUpperCase() }}</label>
+        <div 
+          v-for="stem in stems" 
+          :key="stem" 
+          class="stem-control"
+          :class="{ 
+            locked: currentRules.m[stem] === 0,
+            ghost: currentRules.m[stem] > 0 && currentRules.m[stem] < 1 
+          }"
+        >
+          <div class="label-box">
+            <label>{{ stem.toUpperCase() }}</label>
+            <span v-if="currentRules.m[stem] === 0" class="icon">🔒</span>
+            <span v-else-if="currentRules.m[stem] < 1" class="icon">👻</span>
+          </div>
+          
           <div class="slider-wrapper">
              <input
               type="range"
               min="0"
               max="1"
               step="0.05"
+              :disabled="currentRules.m[stem] === 0"
               :value="volumes[stem]"
               @input="(event) => updateVolume(stem, event)"
             />
           </div>
         </div>
       </div>
+      <p class="hint-text" v-if="currentRules.m.vocals === 0.3">
+        Vocal "Ghost Mode" Active — Listen closely...
+      </p>
     </div>
   </div>
 </template>
@@ -166,6 +215,24 @@ onUnmounted(() => {
   box-shadow: 0 10px 30px rgba(0,0,0,0.5);
 }
 
+.header-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 20px;
+}
+
+.duration-badge {
+  background: #41b883;
+  color: black;
+  font-size: 0.7rem;
+  font-weight: bold;
+  padding: 4px 8px;
+  border-radius: 4px;
+  text-transform: uppercase;
+}
+
 .play-btn {
   background: #41b883;
   border: none;
@@ -180,14 +247,7 @@ onUnmounted(() => {
   width: 100%;
 }
 
-.play-btn.playing {
-  background: #f8f8f8;
-}
-
-.play-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(65, 184, 131, 0.4);
-}
+.play-btn.playing { background: #f8f8f8; }
 
 .mixer {
   display: grid;
@@ -201,22 +261,36 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 15px;
+  transition: opacity 0.3s ease;
+}
+
+.stem-control.locked {
+  opacity: 0.2;
+  filter: grayscale(1);
+}
+
+.stem-control.ghost label {
+  color: #f1c40f; /* Ghostly Gold */
+}
+
+.label-box {
+  width: 90px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 label {
-  width: 70px;
   text-align: left;
   font-weight: bold;
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   color: #888;
   letter-spacing: 1px;
 }
 
-.slider-wrapper {
-  flex: 1;
-  display: flex;
-  align-items: center;
-}
+.icon { font-size: 0.9rem; }
+
+.slider-wrapper { flex: 1; display: flex; align-items: center; }
 
 input[type='range'] {
   width: 100%;
@@ -224,8 +298,11 @@ input[type='range'] {
   accent-color: #41b883;
 }
 
-.loading-container {
-  padding: 2rem;
+.hint-text {
+  margin-top: 15px;
+  font-size: 0.8rem;
+  color: #f1c40f;
+  font-style: italic;
 }
 
 .spinner {
@@ -238,7 +315,5 @@ input[type='range'] {
   margin: 0 auto 1rem;
 }
 
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
+@keyframes spin { to { transform: rotate(360deg); } }
 </style>

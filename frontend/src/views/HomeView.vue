@@ -10,6 +10,7 @@ const isLoading = ref(true)
 
 // Timer State: Stores the timestamp (ms) when the user first clicks play
 const startTime = ref(null)
+const guessHistoryCount = ref(0) 
 
 // --- Methods ---
 
@@ -68,7 +69,8 @@ onMounted(() => {
         Added @started listener: catches the first 'Play' click to begin the timer 
       -->
       <StemPlayer 
-        :song="dailySong" 
+        :song="dailySong"
+        :currentGuessCount="guessHistoryCount"
         @started="handleStartTimer"
       />
       
@@ -80,6 +82,7 @@ onMounted(() => {
         :correctSongId="dailySong._id || dailySong.id" 
         :correctTitle="dailySong.title"
         :startTime="startTime"
+        @guess-made="(count) => guessHistoryCount = count"
         @game-over="onGameOver" 
       />
     </div>

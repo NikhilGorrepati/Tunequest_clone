@@ -10,7 +10,7 @@ const props = defineProps({
   startTime: Number // Passed from HomeView when first 'Play' is clicked
 })
 
-const emit = defineEmits(['game-over'])
+const emit = defineEmits(['game-over', 'guess-made'])
 
 const auth = useAuthStore()
 const songStore = useSongStore()
@@ -74,7 +74,6 @@ const calculateFinalScore = (won, guessCount, timeTakenSeconds) => {
 const handleGuess = (song) => {
   if (gameStatus.value !== 'playing') return
 
-  // FIX 2.A: Compare by unique ID to prevent issues with duplicate song titles
   const isCorrect = song.id === props.correctSongId
   
   guesses.value.push({
@@ -83,6 +82,7 @@ const handleGuess = (song) => {
     status: isCorrect ? 'correct' : 'wrong'
   })
 
+  emit('guess-made', guesses.value.length)
   searchQuery.value = '' 
 
   if (isCorrect) {
