@@ -3,18 +3,28 @@ import { ref, onMounted } from 'vue'
 import StemPlayer from '../components/StemPlayer.vue'
 import GameControls from '../components/GameControls.vue'
 
-// State
+// --- State ---
 const dailySong = ref(null)
 const error = ref(null)
 const isLoading = ref(true)
 
-// Fetch the song from Backend
+// Timer State: Stores the timestamp (ms) when the user first clicks play
+const startTime = ref(null)
+
+// --- Methods ---
+
+// Triggered by StemPlayer the first time a user clicks "Play"
+const handleStartTimer = () => {
+  if (!startTime.value) {
+    startTime.value = Date.now()
+    console.log("⏱️ Timer started at:", new Date(startTime.value).toLocaleTimeString())
+  }
+}
+
 const fetchSong = async () => {
   try {
     isLoading.value = true
-    // Use the environment variable for production, fallback to localhost for dev
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
-    
     const response = await fetch(`${apiUrl}/daily-song`)
     
     if (!response.ok) throw new Error("Failed to connect to backend")
@@ -28,11 +38,8 @@ const fetchSong = async () => {
   }
 }
 
-// Handle Game Over Event (emitted from GameControls)
 const onGameOver = (isWin) => {
-  // Optional: You could stop the audio here if you wanted
-  // const player = document.querySelector('.stem-player') // Example logic
-  console.log(`Game Over! User ${isWin ? 'Won' : 'Lost'}`)
+  console.log(`🎯 Game Over! User ${isWin ? 'Won' : 'Lost'}`)
 }
 
 onMounted(() => {
@@ -56,13 +63,23 @@ onMounted(() => {
 
     <!-- Game State -->
     <div v-else-if="dailySong" class="game-container">
-      <!-- 1. The Audio Player (Top) -->
-      <StemPlayer :song="dailySong" />
+      <!-- 
+        1. THE AUDIO PLAYER 
+        Added @started listener: catches the first 'Play' click to begin the timer 
+      -->
+      <StemPlayer 
+        :song="dailySong" 
+        @started="handleStartTimer"
+      />
       
-      <!-- 2. The Guessing Interface (Bottom) -->
+      <!-- 
+        2. THE GAME CONTROLS 
+        Added :startTime prop: allows controls to calculate 'Time Taken' on submission 
+      -->
       <GameControls 
         :correctSongId="dailySong._id || dailySong.id" 
         :correctTitle="dailySong.title"
+        :startTime="startTime"
         @game-over="onGameOver" 
       />
     </div>
@@ -70,6 +87,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* (Your existing styles remain exactly the same) */
 main {
   display: flex;
   flex-direction: column;
@@ -88,11 +106,7 @@ main {
   align-items: center;
 }
 
-/* Error Styling */
-.error-container {
-  text-align: center;
-}
-
+.error-container { text-align: center; }
 .error {
   color: #ff6b6b;
   font-weight: bold;
@@ -118,18 +132,13 @@ main {
   border-color: #777;
 }
 
-/* Loading Styling */
-.loading {
-  text-align: center;
-  color: var(--color-text);
-}
-
+.loading { text-align: center; color: var(--color-text); }
 .spinner {
   border: 4px solid rgba(255, 255, 255, 0.1);
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  border-left-color: #41b883; /* Vue Green */
+  border-left-color: #41b883;
   animation: spin 1s ease infinite;
   margin: 0 auto 1rem auto;
 }

@@ -1,17 +1,37 @@
 from typing import Optional, List, Any
 from datetime import datetime
 from beanie import Document, Link, Indexed
-from pydantic import BaseModel, Field, validator, model_validator
+from pydantic import BaseModel, Field, model_validator, EmailStr, field_validator
 import re
 
-# --- Helper Models ---
+
 class Stems(BaseModel):
     vocals: str
     drums: str
     bass: str
     other: str
 
-# --- Database Collections ---
+# --- Request Models (Data coming FROM the frontend) ---
+
+class UserRegister(BaseModel):
+    """
+    This model validates incoming registration data.
+    It uses 'password' for the plain-text field to avoid the 'naming trap'.
+    """
+    username: str
+    email: EmailStr
+    password: str
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, v: str):
+        if len(v) < 3:
+            raise ValueError("Username must be at least 3 characters")
+        if not re.match("^[a-zA-Z0-9_]+$", v):
+            raise ValueError("Username must contain only letters, numbers, and underscores")
+        return v
+
+# --- Database Collections (Data saved TO MongoDB) ---
 
 class User(Document):
     username: Indexed(str, unique=True) # type: ignore
@@ -23,18 +43,10 @@ class User(Document):
     class Settings:
         name = "users"
 
-    @validator("username")
-    def validate_username(cls, v):
-        if len(v) < 3:
-            raise ValueError("Username must be at least 3 characters")
-        if not re.match("^[a-zA-Z0-9_]+$", v):
-            raise ValueError("Username must contain only letters, numbers, and underscores")
-        return v
-
 class Song(Document):
     title: Indexed(str) # type: ignore
     artist: Indexed(str) # type: ignore
-    # Optional in Python so it can be missing initially, but we fill it in the validator
+    # Optional initially, auto-filled by generate_normalized_title
     normalized_title: Optional[str] = None 
     stems: Stems
     lyrics_segment: Optional[str] = None
@@ -44,12 +56,11 @@ class Song(Document):
     class Settings:
         name = "songs"
     
-    # Pydantic V2 Validator: Runs BEFORE validation to auto-fill the field
     @model_validator(mode='before')
     @classmethod
     def generate_normalized_title(cls, data: Any) -> Any:
         if isinstance(data, dict):
-            # If normalized_title is missing, create it from the title
+            # Normalizes title for typo-tolerant searching (e.g. "Billie Jean" -> "billiejean")
             if not data.get('normalized_title') and data.get('title'):
                 data['normalized_title'] = data['title'].lower().replace(" ", "").replace("'", "")
         return data

@@ -4,7 +4,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from app.db import init_db
-from app.models import Song, User, GameStats
+from app.models import Song, User, GameStats, UserRegister
 from app.auth import get_password_hash, verify_password, create_access_token, get_current_user
 from datetime import datetime, timedelta
 from typing import List
@@ -36,14 +36,18 @@ app.add_middleware(
 # --- AUTH ROUTES ---
 
 @app.post("/auth/register")
-async def register(user_data: User):
-    if await User.find_one(User.username == user_data.username):
+async def register(reg_data: UserRegister): # Use the new Register model
+    if await User.find_one(User.username == reg_data.username):
         raise HTTPException(status_code=400, detail="Username already taken")
-    if await User.find_one(User.email == user_data.email):
+    if await User.find_one(User.email == reg_data.email):
         raise HTTPException(status_code=400, detail="Email already registered")
 
-    user_data.hashed_password = get_password_hash(user_data.hashed_password)
-    await user_data.insert()
+    new_user = User(
+        username=reg_data.username,
+        email=reg_data.email,
+        hashed_password=get_password_hash(reg_data.password) # Clear transformation
+    )
+    await new_user.insert()
     return {"message": "User created successfully"}
 
 @app.post("/auth/login")

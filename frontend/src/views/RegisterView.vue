@@ -28,7 +28,7 @@ const handleRegister = async () => {
       body: JSON.stringify({
         username: username.value,
         email: email.value,
-        hashed_password: password.value // The backend model expects this field name
+        password: password.value // The backend model expects this field name
       })
     })
 
