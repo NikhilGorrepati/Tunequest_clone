@@ -266,6 +266,7 @@ export default {
       multiplayerService.on('PLAYER_JOINED', handlePlayerJoined)
       multiplayerService.on('GAME_STARTED', handleGameStarted)
       multiplayerService.on('PLAYER_PROGRESS', handlePlayerProgress)
+      multiplayerService.on('PLAYER_PROGRESS', handlePlayerProgress)
       multiplayerService.on('PLAYER_LEFT', handlePlayerLeft)
       multiplayerService.on('UPDATE_STATE', handleUpdateState)
       multiplayerService.on('ERROR', handleError)
