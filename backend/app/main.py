@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from typing import List
 from pydantic import BaseModel
 import json
+import asyncio
 
 load_dotenv()
 
@@ -22,10 +23,66 @@ class GameStatsRequest(BaseModel):
     time_taken: float
     score: int
 
+# --- Background Task for Multiplayer ---
+async def check_game_timeouts():
+    """Background task that checks for song timeouts every second"""
+    while True:
+        await asyncio.sleep(1)  # Check every second
+        
+        # Check all active rooms
+        for room_code, room in list(manager.rooms.items()):
+            if room.status == "playing" and room.is_song_complete():
+                # Song is complete (timeout or all players done)
+                print(f"Song timeout reached for room {room_code}, advancing to next song")
+                
+                # Advance to next song
+                song_complete, is_round_complete = room.advance_to_next_song()
+                
+                if is_round_complete:
+                    # Round is complete, send final results
+                    final_players = [p.to_dict() for p in room.players.values()]
+                    final_players.sort(key=lambda x: x["score"], reverse=True)
+                    
+                    await manager.broadcast(
+                        {"type": "ROUND_FINISHED", "players": final_players, "room": room.to_dict()},
+                        room_code
+                    )
+                    room.status = "finished"
+                else:
+                    # Get next song and its stems
+                    next_song = room.get_current_song()
+                    song_obj = await Song.get(next_song["song_id"])
+                    
+                    if song_obj:
+                        # Broadcast next song event
+                        await manager.broadcast(
+                            {
+                                "type": "NEXT_SONG",
+                                "song_index": room.current_song_index,
+                                "total_songs": len(room.songs),
+                                "stems": {
+                                    "vocals": song_obj.stem_urls.vocals,
+                                    "drums": song_obj.stem_urls.drums,
+                                    "bass": song_obj.stem_urls.bass,
+                                    "other": song_obj.stem_urls.other,
+                                },
+                                "room": room.to_dict(),
+                            },
+                            room_code
+                        )
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    # Start background task for checking timeouts
+    timeout_task = asyncio.create_task(check_game_timeouts())
     yield
+    # Cancel task on shutdown
+    timeout_task.cancel()
+    try:
+        await timeout_task
+    except asyncio.CancelledError:
+        pass
 
 app = FastAPI(lifespan=lifespan)
 
@@ -168,24 +225,39 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
             payload = message.get("payload", {})
             
             if msg_type == "CREATE_ROOM":
-                # Create a new game room
+                # Create a new game room with 5 random songs
                 username = payload.get("username")
-                song_id = payload.get("song_id")
                 
-                # Fetch song details for server-side validation
+                # Fetch 5 random songs for the round
                 try:
                     from app.models import Song
-                    from beanie import PydanticObjectId
+                    import random
                     
-                    song = await Song.get(PydanticObjectId(song_id))
-                    song_title = song.normalized_title or song.title.lower()
-                    song_artist = song.artist.lower()
+                    all_songs = await Song.find_all().to_list()
+                    if len(all_songs) < 5:
+                        raise Exception("Not enough songs in database")
+                    
+                    selected_songs = random.sample(all_songs, 5)
+                    songs = [
+                        {
+                            "song_id": str(song.id),
+                            "title": song.normalized_title or song.title.lower(),
+                            "artist": song.artist.lower()
+                        }
+                        for song in selected_songs
+                    ]
                 except Exception as e:
-                    print(f"Error fetching song: {e}")
-                    song_title = ""
-                    song_artist = ""
+                    print(f"Error fetching songs: {e}")
+                    songs = []
                 
-                room_code = await manager.create_room(player_id, username, song_id, song_title, song_artist)
+                if not songs:
+                    await manager.send_personal_message({
+                        "type": "ERROR",
+                        "payload": {"message": "Failed to create room"}
+                    }, player_id)
+                    continue
+                
+                room_code = await manager.create_room(player_id, username, songs)
                 room = manager.get_room(room_code)
                 
                 await manager.send_personal_message({
@@ -269,7 +341,7 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                         "type": "GAME_STARTED",
                         "payload": {
                             "song_id": room.song_id,
-                            "start_time": room.start_time.isoformat(),
+                            "start_time": room.song_start_time.isoformat() if room.song_start_time else None,
                             "stems": stems,
                             "song_info": song_info
                         }
@@ -290,7 +362,7 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                     result = await manager.submit_guess(player_id, guess, time_taken)
                     
                     if result:
-                        is_correct, player_data, room_data, result_type = result
+                        is_correct, player_data, room_data, result_type, song_complete = result
                         
                         # Broadcast progress update (ghost tracking)
                         await manager.broadcast_to_room({
@@ -302,52 +374,59 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                                 "is_correct": is_correct,
                                 "information_level": player_data["information_level"],
                                 "unlocked_tracks": player_data["unlocked_tracks"],
-                                "guesses_count": player_data["guesses_count"]
+                                "guesses_count": player_data["guesses_count"],
+                                "score": player_data["score"],
+                                "time_taken": player_data["time_taken"],
+                                "solved": player_data["solved"]
                             }
                         }, room.code)
                         
-                        if result_type == "first_solver":
-                            # First person solved - trigger final stand
-                            await manager.broadcast_to_room({
-                                "type": "FINAL_STAND",
-                                "payload": {
-                                    "first_solver_id": player_id,
-                                    "first_solver_username": player_data["username"],
-                                    "countdown_seconds": 10,
-                                    "room": room_data
-                                }
-                            }, room.code)
-                        elif result_type == "solved":
-                            # Someone else solved during final stand
-                            await manager.broadcast_to_room({
-                                "type": "PLAYER_SOLVED",
-                                "payload": {
-                                    "player_id": player_id,
-                                    "player_data": player_data,
-                                    "room": room_data
-                                }
-                            }, room.code)
+                        # Check if song is complete
+                        if song_complete:
+                            # Check if there are more songs
+                            has_more = room.advance_to_next_song()
                             
-                            # Check if game is over
-                            if room_data["status"] == "finished":
+                            if has_more:
+                                # Move to next song
                                 await manager.broadcast_to_room({
-                                    "type": "GAME_FINISHED",
+                                    "type": "SONG_COMPLETE",
                                     "payload": {
-                                        "podium": room_data["podium"],
-                                        "final_standings": room.get_leaderboard()
+                                        "current_song_index": room_data["current_song_index"],
+                                        "total_songs": room_data["total_songs"],
+                                        "next_song_index": room.current_song_index,
+                                        "round_scores": room_data["round_scores"]
                                     }
                                 }, room.code)
-                        elif result_type == "wrong":
-                            # Wrong guess - broadcast unlocked tracks
-                            await manager.broadcast_to_room({
-                                "type": "TRACK_UNLOCKED",
-                                "payload": {
-                                    "player_id": player_id,
-                                    "username": player_data["username"],
-                                    "unlocked_tracks": player_data["unlocked_tracks"],
-                                    "information_level": player_data["information_level"]
-                                }
-                            }, room.code)
+                                
+                                # Fetch stems for new song
+                                try:
+                                    from app.models import Song
+                                    from beanie import PydanticObjectId
+                                    
+                                    song = await Song.get(PydanticObjectId(room.song_id))
+                                    stems = song.stems.model_dump() if song.stems else {}
+                                    
+                                    await manager.broadcast_to_room({
+                                        "type": "NEXT_SONG",
+                                        "payload": {
+                                            "song_id": room.song_id,
+                                            "song_index": room.current_song_index,
+                                            "total_songs": room.SONGS_PER_ROUND,
+                                            "stems": stems,
+                                            "room": room.to_dict()
+                                        }
+                                    }, room.code)
+                                except Exception as e:
+                                    print(f"Error fetching next song stems: {e}")
+                            else:
+                                # All songs complete - show final results
+                                await manager.broadcast_to_room({
+                                    "type": "ROUND_FINISHED",
+                                    "payload": {
+                                        "leaderboard": room.get_final_leaderboard(),
+                                        "round_scores": room.round_scores
+                                    }
+                                }, room.code)
                         
             elif msg_type == "MUTE_TRACK":
                 # Player mutes/unmutes a track

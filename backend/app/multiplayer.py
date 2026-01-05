@@ -12,54 +12,102 @@ from beanie import PydanticObjectId
 
 
 class Player:
+    MAX_GUESSES = 6  # Maximum guesses before game over for this player
+    
     def __init__(self, websocket: WebSocket, player_id: str, username: str):
         self.websocket = websocket
         self.player_id = player_id
         self.username = username
-        self.score = 0
+        self.score = 0  # Total cumulative score across all songs
+        self.song_score = 0  # Score for current song only
         self.guesses_count = 0
         self.solved = False
         self.time_taken = 0.0
-        self.information_level = 1  # Tracks which stems are unlocked (1-4)
+        self.information_level = 1  # Tracks progression stage (1-5)
         self.unlocked_tracks = ["drums"]  # Start with drums only
         self.guess_history = []  # List of guess attempts
         self.placement = None  # 1st, 2nd, 3rd place
+    
+    def can_guess(self) -> bool:
+        """Check if player can still make guesses"""
+        return not self.solved and self.guesses_count < self.MAX_GUESSES
+    
+    def is_out_of_guesses(self) -> bool:
+        """Check if player has exhausted all guesses without solving"""
+        return self.guesses_count >= self.MAX_GUESSES and not self.solved
         
     def unlock_next_track(self):
-        """Unlock the next track after a wrong guess (Information Penalty)"""
-        track_progression = ["drums", "bass", "other", "vocals"]
-        if self.information_level < 4:
+        """Unlock the next track/stage after a wrong guess (Information Penalty)
+        Stage 1: 2s drums
+        Stage 2: 4s drums + bass
+        Stage 3: 6s drums + bass + other
+        Stage 4: 8s drums + bass + other + vocals (50%)
+        Stage 5: 10s all tracks (vocals 100%)
+        """
+        if self.information_level < 5:
             self.information_level += 1
-            self.unlocked_tracks = track_progression[:self.information_level]
+        
+        # Update unlocked tracks based on level
+        track_progression = [
+            ["drums"],                           # Level 1
+            ["drums", "bass"],                   # Level 2
+            ["drums", "bass", "other"],          # Level 3
+            ["drums", "bass", "other", "vocals"], # Level 4 (vocals at 50%)
+            ["drums", "bass", "other", "vocals"]  # Level 5 (vocals at 100%)
+        ]
+        self.unlocked_tracks = track_progression[min(self.information_level - 1, 4)]
         
     def to_dict(self):
         return {
             "player_id": self.player_id,
             "username": self.username,
             "score": self.score,
+            "song_score": self.song_score,
             "guesses_count": self.guesses_count,
             "solved": self.solved,
             "time_taken": self.time_taken,
             "information_level": self.information_level,
             "unlocked_tracks": self.unlocked_tracks,
-            "placement": self.placement
+            "placement": self.placement,
+            "max_guesses": self.MAX_GUESSES,
+            "is_out_of_guesses": self.is_out_of_guesses()
         }
 
 
 class GameRoom:
-    def __init__(self, code: str, host_id: str, song_id: str, song_title: str = "", song_artist: str = ""):
+    SONGS_PER_ROUND = 5
+    SONG_TIME_LIMIT = 180  # 3 minutes per song
+    
+    def __init__(self, code: str, host_id: str, songs: List[dict]):
+        """
+        songs: List of dicts with keys: song_id, title, artist
+        """
         self.code = code
         self.host_id = host_id
-        self.song_id = song_id
-        self.song_title = song_title.lower().strip()  # For server-side validation
-        self.song_artist = song_artist.lower().strip()
+        self.songs = songs  # List of 5 songs
+        self.current_song_index = 0  # 0-4
+        self.song_start_time = None  # When current song started
         self.players: Dict[str, Player] = {}
-        self.status = "waiting"  # waiting, playing, final_stand, finished
-        self.start_time = None
-        self.first_solver = None  # First player to solve
-        self.final_stand_start = None  # When final stand countdown started
-        self.podium = []  # List of player_ids in order of finish
+        self.status = "waiting"  # waiting, playing, finished
         self.game_mode = "competitive"
+        self.round_scores = {}  # player_id -> [song1_score, song2_score, ...]
+    
+    @property
+    def current_song(self) -> dict:
+        """Get current song data"""
+        return self.songs[self.current_song_index]
+    
+    @property
+    def song_id(self) -> str:
+        return self.current_song["song_id"]
+    
+    @property
+    def song_title(self) -> str:
+        return self.current_song["title"].lower().strip()
+    
+    @property
+    def song_artist(self) -> str:
+        return self.current_song.get("artist", "").lower().strip()
         
     def add_player(self, player: Player):
         self.players[player.player_id] = player
@@ -82,55 +130,96 @@ class GameRoom:
         Base Points = 10000
         - Time Penalty: -10 points per second
         - Guess Penalty: -500 points per wrong guess
-        - Information Penalty: Multiplier based on stems unlocked
-          * Level 1 (Drums only): 1.0x
-          * Level 2 (Drums + Bass): 0.8x
-          * Level 3 (Drums + Bass + Other): 0.6x
-          * Level 4 (All stems): 0.4x
+        - Information Penalty: Multiplier based on progression stage
+          * Level 1 (2s drums only): 1.0x
+          * Level 2 (4s drums + bass): 0.8x
+          * Level 3 (6s drums + bass + other): 0.6x
+          * Level 4 (8s all + 50% vocals): 0.4x
+          * Level 5 (10s all + 100% vocals): 0.3x
         """
         base_points = 10000
+        time_taken = time_taken or 0  # Default to 0 if None
         time_penalty = int(time_taken * 10)
         guess_penalty = (guesses_count - 1) * 500  # First guess is free
         
-        # Information penalty multiplier
-        info_multipliers = {1: 1.0, 2: 0.8, 3: 0.6, 4: 0.4}
-        info_multiplier = info_multipliers.get(information_level, 0.4)
+        # Information penalty multiplier (expanded to 5 levels)
+        info_multipliers = {1: 1.0, 2: 0.8, 3: 0.6, 4: 0.4, 5: 0.3}
+        info_multiplier = info_multipliers.get(information_level, 0.3)
         
         score = (base_points - time_penalty - guess_penalty) * info_multiplier
         return max(100, int(score))  # Minimum 100 points
     
     def validate_guess(self, guess: str) -> bool:
         """Server-side answer validation (anti-cheat)"""
-        guess_normalized = guess.lower().strip()
+        guess_normalized = guess.lower().strip().replace(" ", "").replace("'", "")
+        song_normalized = self.song_title.replace(" ", "").replace("'", "")
         
-        # Check exact match
-        if guess_normalized == self.song_title:
+        # Check exact match (normalized)
+        if guess_normalized == song_normalized:
             return True
         
-        # Check if guess contains the title
-        if self.song_title in guess_normalized or guess_normalized in self.song_title:
+        # Check if guess contains the title (normalized)
+        if song_normalized in guess_normalized or guess_normalized in song_normalized:
             return True
             
         return False
     
-    def trigger_final_stand(self):
-        """Triggered when first player solves - gives others 10 seconds"""
-        self.status = "final_stand"
-        self.final_stand_start = datetime.utcnow()
+    def is_song_complete(self) -> bool:
+        """Check if current song is complete"""
+        # Check if time limit exceeded
+        if self.song_start_time:
+            elapsed = (datetime.utcnow() - self.song_start_time).total_seconds()
+            if elapsed >= self.SONG_TIME_LIMIT:
+                return True
+        
+        # Check if all players are done (solved or out of guesses)
+        for player in self.players.values():
+            if not player.solved and not player.is_out_of_guesses():
+                return False
+        return True
     
-    def calculate_podium(self):
-        """Calculate final podium rankings (1st, 2nd, 3rd)"""
-        solved_players = [p for p in self.players.values() if p.solved]
-        solved_players.sort(key=lambda p: (-p.score, p.time_taken))
+    def advance_to_next_song(self) -> bool:
+        """Move to next song, returns False if no more songs"""
+        # Save current song scores (score already accumulated during gameplay)
+        for player_id, player in self.players.items():
+            if player_id not in self.round_scores:
+                self.round_scores[player_id] = []
+            self.round_scores[player_id].append(player.song_score)
         
-        for idx, player in enumerate(solved_players[:3]):
-            player.placement = idx + 1
-            if idx < len(self.podium):
-                self.podium[idx] = player.player_id
-            else:
-                self.podium.append(player.player_id)
+        # Check if more songs remain
+        if self.current_song_index >= self.SONGS_PER_ROUND - 1:
+            self.status = "finished"
+            return False
         
-        self.status = "finished"
+        # Move to next song
+        self.current_song_index += 1
+        self.song_start_time = datetime.utcnow()
+        
+        # Reset player states for new song
+        for player in self.players.values():
+            player.song_score = 0  # Reset song score, but keep total score
+            player.guesses_count = 0
+            player.solved = False
+            player.time_taken = 0.0
+            player.information_level = 1
+            player.unlocked_tracks = ["drums"]
+            player.guess_history = []
+        
+        return True
+    
+    def get_final_leaderboard(self) -> List[dict]:
+        """Get final leaderboard with total scores across all songs"""
+        leaderboard = []
+        for player_id, player in self.players.items():
+            total_score = sum(self.round_scores.get(player_id, []))
+            leaderboard.append({
+                "player_id": player_id,
+                "username": player.username,
+                "total_score": total_score,
+                "song_scores": self.round_scores.get(player_id, [])
+            })
+        leaderboard.sort(key=lambda x: -x["total_score"])
+        return leaderboard
     
     def to_dict(self):
         return {
@@ -140,9 +229,9 @@ class GameRoom:
             "status": self.status,
             "player_count": len(self.players),
             "players": [p.to_dict() for p in self.players.values()],
-            "first_solver": self.first_solver,
-            "podium": self.podium,
-            "final_stand_active": self.status == "final_stand"
+            "current_song_index": self.current_song_index,
+            "total_songs": self.SONGS_PER_ROUND,
+            "round_scores": self.round_scores
         }
 
 
@@ -199,10 +288,10 @@ class ConnectionManager:
                     except Exception as e:
                         print(f"Error broadcasting to {player_id}: {e}")
     
-    async def create_room(self, player_id: str, username: str, song_id: str, song_title: str = "", song_artist: str = "") -> str:
-        """Create a new game room with song details for validation"""
+    async def create_room(self, player_id: str, username: str, songs: List[dict]) -> str:
+        """Create a new game room with 5 songs"""
         room_code = self.generate_room_code()
-        room = GameRoom(room_code, player_id, song_id, song_title, song_artist)
+        room = GameRoom(room_code, player_id, songs)
         
         # Create player
         websocket = self.active_connections[player_id]
@@ -251,14 +340,14 @@ class ConnectionManager:
             return False
         
         room.status = "playing"
-        room.start_time = datetime.utcnow()
+        room.song_start_time = datetime.utcnow()
         
         return True
     
     async def submit_guess(self, player_id: str, guess: str, time_taken: float):
         """
         Handle a player's guess with server-side validation (COMPETITIVE MODE)
-        Returns: (is_correct, player_data, room_data)
+        Returns: (is_correct, player_data, room_data, result_type, song_complete)
         """
         if player_id not in self.player_to_room:
             return None
@@ -267,9 +356,14 @@ class ConnectionManager:
         room = self.rooms[room_code]
         player = room.players[player_id]
         
-        # Don't allow guesses if already solved or game finished
+        # Don't allow guesses if already solved, game finished, or out of guesses
         if player.solved or room.status == "finished":
             return None
+        
+        # Check if player can still guess (max 6 guesses)
+        if not player.can_guess():
+            song_complete = room.is_song_complete()
+            return (False, player.to_dict(), room.to_dict(), "no_guesses_left", song_complete)
         
         # Server-side validation (anti-cheat)
         is_correct = room.validate_guess(guess)
@@ -287,50 +381,45 @@ class ConnectionManager:
             player.solved = True
             player.time_taken = time_taken
             
-            # Calculate score with information penalty
-            player.score = room.calculate_score(
+            # Calculate score with information penalty for this song
+            player.song_score = room.calculate_score(
                 player.guesses_count,
                 time_taken,
                 player.information_level
             )
+            # Update cumulative score immediately so leaderboard shows correct total
+            player.score += player.song_score
             
-            # Check if this is the first solver
-            if room.first_solver is None:
-                room.first_solver = player_id
-                room.trigger_final_stand()
-                return (True, player.to_dict(), room.to_dict(), "first_solver")
-            else:
-                # Add to podium if within top 3
-                if len(room.podium) < 3:
-                    room.podium.append(player_id)
-                    player.placement = len(room.podium)
-                
-                # Check if all players solved or final stand expired
-                all_solved = all(p.solved for p in room.players.values())
-                if all_solved:
-                    room.calculate_podium()
-                    
-                return (True, player.to_dict(), room.to_dict(), "solved")
+            print(f"Player {player.username} scored {player.song_score} points this song, total: {player.score}")
+            
+            # Check if song is complete after this correct guess
+            song_complete = room.is_song_complete()
+            return (True, player.to_dict(), room.to_dict(), "correct", song_complete)
         else:
-            # Wrong guess - unlock next track (information penalty)
-            player.unlock_next_track()
-            return (False, player.to_dict(), room.to_dict(), "wrong")
+            # Wrong guess - check if out of guesses
+            if player.is_out_of_guesses():
+                # Player failed - set song score to 0 (no points for this song)
+                player.song_score = 0
+                player.song_score = 0
+                player.time_taken = time_taken
+                song_complete = room.is_song_complete()
+                return (False, player.to_dict(), room.to_dict(), "game_over", song_complete)
+            else:
+                # Unlock next track (information penalty)
+                player.unlock_next_track()
+                song_complete = room.is_song_complete()
+                return (False, player.to_dict(), room.to_dict(), "wrong", song_complete)
     
-    async def check_final_stand_timeout(self, room_code: str):
-        """Check if 10-second final stand timer has expired"""
+    async def check_song_timeout(self, room_code: str) -> bool:
+        """Check if current song has exceeded 3 minute time limit"""
         if room_code not in self.rooms:
             return False
         
         room = self.rooms[room_code]
-        if room.status != "final_stand" or not room.final_stand_start:
+        if room.status != "playing" or not room.song_start_time:
             return False
         
-        elapsed = (datetime.utcnow() - room.final_stand_start).total_seconds()
-        if elapsed >= 10:
-            room.calculate_podium()
-            return True
-        
-        return False
+        return room.is_song_complete()
     
     async def mute_track(self, player_id: str, track: str, volume: float):
         """Broadcast track muting to all players in room"""

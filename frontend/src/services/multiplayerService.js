@@ -119,12 +119,11 @@ class MultiplayerService {
   }
 
   /**
-   * Create a new game room
+   * Create a new game room (backend selects 5 random songs)
    */
-  createRoom(username, songId) {
+  createRoom(username) {
     this.send('CREATE_ROOM', {
-      username,
-      song_id: songId
+      username
     })
   }
 
@@ -155,10 +154,9 @@ class MultiplayerService {
   /**
    * Submit a guess
    */
-  submitGuess(guess, isCorrect, timeTaken) {
+  submitGuess(guess, timeTaken) {
     this.send('GUESS_SUBMIT', {
       guess,
-      is_correct: isCorrect,
       time_taken: timeTaken
     })
   }

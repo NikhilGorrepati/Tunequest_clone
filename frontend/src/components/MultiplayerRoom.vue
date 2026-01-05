@@ -78,6 +78,9 @@
         <div v-else-if="room.status === 'playing'" class="game-screen">
           <div class="game-header">
             <h3>🎵 Guess the Song!</h3>
+            <div class="song-progress">
+              Song {{ (room.current_song_index || 0) + 1 }} / {{ room.total_songs || 5 }}
+            </div>
             <div class="timer">⏱️ {{ formattedTime }}</div>
           </div>
 
@@ -126,15 +129,26 @@
               <input
                 v-model="currentGuess"
                 type="text"
-                placeholder="Search for song or artist..."
+                :placeholder="canMakeGuess ? 'Search for song or artist...' : 'Out of guesses!'"
                 @keyup.enter="handleEnterKey"
-                :disabled="playerHasSolved"
+                :disabled="!canMakeGuess"
                 class="guess-input"
               />
 
+              <!-- Guess Counter -->
+              <div v-if="currentPlayer" class="guess-counter">
+                {{ currentPlayer.guesses_count }} / 6 guesses
+                <span v-if="currentPlayer.is_out_of_guesses" class="out-of-guesses"
+                  >❌ No more guesses!</span
+                >
+              </div>
+
               <!-- Fuzzy Search Suggestions -->
               <transition name="slide-up">
-                <ul v-if="suggestedSongs.length && currentGuess.length >= 2" class="suggestions">
+                <ul
+                  v-if="suggestedSongs.length && currentGuess.length >= 2 && canMakeGuess"
+                  class="suggestions"
+                >
                   <li
                     v-for="song in suggestedSongs"
                     :key="song.id"
@@ -241,12 +255,22 @@ export default {
     const songMatcher = ref(null)
     const audioProgression = ref(new AudioProgressionController())
 
+    // Progressive Reveal Configuration (matching single player)
+    const progression = [
+      { duration: 2, multipliers: { drums: 1.0, bass: 0, other: 0, vocals: 0 } }, // Level 1
+      { duration: 4, multipliers: { drums: 1.0, bass: 1.0, other: 0, vocals: 0 } }, // Level 2
+      { duration: 6, multipliers: { drums: 1.0, bass: 1.0, other: 1.0, vocals: 0 } }, // Level 3
+      { duration: 8, multipliers: { drums: 1.0, bass: 1.0, other: 1.0, vocals: 0.5 } }, // Level 4 (50% vocals)
+      { duration: 10, multipliers: { drums: 1.0, bass: 1.0, other: 1.0, vocals: 1.0 } }, // Level 5 (100% vocals)
+    ]
+
     const currentGuess = ref('')
     const guessHistory = ref([])
     const gameFeed = ref([])
     const isPlaying = ref(false)
     const gameTime = ref(0)
     const gameTimer = ref(null)
+    const durationTimer = ref(null)
     const tracks = ['vocals', 'drums', 'bass', 'other']
     const volumes = ref({
       vocals: 1,
@@ -278,6 +302,20 @@ export default {
 
     const unlockedTracks = computed(() => {
       return currentPlayer.value?.unlocked_tracks || ['drums']
+    })
+
+    const currentProgression = computed(() => {
+      const level = currentPlayer.value?.information_level || 1
+      return progression[Math.min(level - 1, progression.length - 1)]
+    })
+
+    const canMakeGuess = computed(() => {
+      if (!currentPlayer.value) return false
+      return (
+        !currentPlayer.value.solved &&
+        !currentPlayer.value.is_out_of_guesses &&
+        currentPlayer.value.guesses_count < 6
+      )
     })
 
     // Fuzzy search suggestions
@@ -324,20 +362,49 @@ export default {
 
       isPlaying.value = !isPlaying.value
 
-      // Play or pause all audio tracks
+      if (isPlaying.value) {
+        // Get current progression stage
+        const stage = currentProgression.value
+        const duration = stage.duration
+
+        // Play all audio tracks with progressive reveal
+        tracks.forEach((track) => {
+          const audio = audioElements.value[track]
+          if (audio) {
+            // Apply progressive reveal with volume multipliers
+            const isUnlocked = unlockedTracks.value.includes(track)
+            const volumeMultiplier = stage.multipliers[track] || 0
+            const effectiveVolume = isUnlocked ? volumes.value[track] * volumeMultiplier : 0
+            audio.volume = effectiveVolume
+
+            // Reset to start and play
+            audio.currentTime = 0
+            audio.play().catch((err) => console.error(`Error playing ${track}:`, err))
+          }
+        })
+
+        // Set duration timer to stop audio after duration limit
+        if (durationTimer.value) clearTimeout(durationTimer.value)
+        durationTimer.value = setTimeout(() => {
+          stopPlayback()
+        }, duration * 1000)
+      } else {
+        stopPlayback()
+      }
+    }
+
+    const stopPlayback = () => {
+      isPlaying.value = false
+      if (durationTimer.value) {
+        clearTimeout(durationTimer.value)
+        durationTimer.value = null
+      }
+
       tracks.forEach((track) => {
         const audio = audioElements.value[track]
         if (audio) {
-          // Apply progressive reveal: only play unlocked tracks
-          const isUnlocked = unlockedTracks.value.includes(track)
-          const effectiveVolume = isUnlocked ? volumes.value[track] : 0
-          audio.volume = effectiveVolume
-
-          if (isPlaying.value) {
-            audio.play().catch((err) => console.error(`Error playing ${track}:`, err))
-          } else {
-            audio.pause()
-          }
+          audio.pause()
+          audio.currentTime = 0
         }
       })
     }
@@ -381,9 +448,10 @@ export default {
       volumes.value[track] = parseFloat(value)
 
       // Update the actual audio element volume (respect progressive reveal)
-      if (audioElements.value[track]) {
+      if (audioElements.value[track] && isPlaying.value) {
         const isUnlocked = unlockedTracks.value.includes(track)
-        const effectiveVolume = isUnlocked ? parseFloat(value) : 0
+        const volumeMultiplier = currentProgression.value.multipliers[track] || 0
+        const effectiveVolume = isUnlocked ? parseFloat(value) * volumeMultiplier : 0
         audioElements.value[track].volume = effectiveVolume
       }
 
@@ -394,9 +462,10 @@ export default {
       volumes.value[track] = volumes.value[track] === 0 ? 1 : 0
 
       // Update the actual audio element volume (respect progressive reveal)
-      if (audioElements.value[track]) {
+      if (audioElements.value[track] && isPlaying.value) {
         const isUnlocked = unlockedTracks.value.includes(track)
-        const effectiveVolume = isUnlocked ? volumes.value[track] : 0
+        const volumeMultiplier = currentProgression.value.multipliers[track] || 0
+        const effectiveVolume = isUnlocked ? volumes.value[track] * volumeMultiplier : 0
         audioElements.value[track].volume = effectiveVolume
       }
 
@@ -407,7 +476,7 @@ export default {
       if (!songTitle || playerHasSolved.value) return
 
       // Send guess to server for validation (server handles correctness check)
-      multiplayerService.submitGuess(songTitle)
+      multiplayerService.submitGuess(songTitle, gameTime.value)
 
       // Clear input
       currentGuess.value = ''
@@ -586,6 +655,66 @@ export default {
       }
     }
 
+    const handleNextSong = (payload) => {
+      console.log('Next song:', payload)
+
+      // Stop current audio
+      stopPlayback()
+
+      // Reset timer for new song
+      gameTime.value = 0
+
+      // Update room data with new song information (includes player scores)
+      if (payload.room) {
+        Object.assign(props.room, payload.room)
+      }
+
+      // Reset local player state for new song (but preserve cumulative score)
+      if (currentPlayer.value) {
+        currentPlayer.value.information_level = 1
+        currentPlayer.value.unlocked_tracks = ['drums']
+        currentPlayer.value.solved = false
+        currentPlayer.value.guesses_count = 0
+        currentPlayer.value.song_score = 0 // Reset song score, not total score
+      }
+
+      // Clear guess history for new song
+      guessHistory.value = []
+
+      // Show transition message
+      gameFeed.value.unshift({
+        type: 'info',
+        message: `📻 Next song (${payload.song_index + 1}/${payload.total_songs})`,
+      })
+
+      // Update audio sources with new stems
+      if (payload.stems && audioElements.value) {
+        const stemData = payload.stems
+        tracks.forEach((track) => {
+          const audio = audioElements.value[track]
+          if (audio && stemData[track]) {
+            audio.src = stemData[track]
+            audio.load()
+          }
+        })
+      }
+
+      // Clear guess input
+      currentGuess.value = ''
+    }
+
+    const handleRoundFinished = (payload) => {
+      console.log('Round finished:', payload)
+
+      gameFeed.value.unshift({
+        type: 'success',
+        message: `🏆 Round Complete! Check the leaderboard!`,
+      })
+
+      // Show final leaderboard
+      // The room status will be "finished" so the finished UI will show
+    }
+
     // Setup
     onMounted(async () => {
       // Initialize SongMatcher with song list from store
@@ -596,10 +725,8 @@ export default {
       multiplayerService.on('GAME_STARTED', handleGameStarted)
       multiplayerService.on('PLAYER_PROGRESS', handlePlayerProgress)
       multiplayerService.on('TRACK_UNLOCKED', handleTrackUnlocked)
-      multiplayerService.on('FINAL_STAND', handleFinalStand)
-      multiplayerService.on('GAME_FINISHED', handleGameFinished)
-      multiplayerService.on('GUESS_SUBMITTED', handleGuessSubmitted) // Legacy support
-      multiplayerService.on('GAME_WON', handleGameWon) // Legacy support
+      multiplayerService.on('NEXT_SONG', handleNextSong)
+      multiplayerService.on('ROUND_FINISHED', handleRoundFinished)
       multiplayerService.on('PLAYER_LEFT', handlePlayerLeft)
       multiplayerService.on('TRACK_MUTED', handleTrackMuted)
     })
@@ -637,6 +764,9 @@ export default {
     // Cleanup
     onUnmounted(() => {
       stopGameTimer()
+      if (durationTimer.value) {
+        clearTimeout(durationTimer.value)
+      }
     })
 
     // Watch for game status changes
@@ -671,12 +801,15 @@ export default {
       copyRoomCode,
       startGame,
       togglePlay,
+      stopPlayback,
       updateVolume,
       toggleMute,
       submitGuess,
       submitGuessFromSearch,
       handleEnterKey,
       getWinnerName,
+      currentProgression,
+      canMakeGuess,
     }
   },
 }
@@ -943,6 +1076,15 @@ export default {
   color: #1a1a2e;
 }
 
+.song-progress {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #667eea;
+  background: #f0f4ff;
+  padding: 0.5rem 1rem;
+  border-radius: 20px;
+}
+
 .timer {
   font-size: 1.5rem;
   font-weight: 700;
@@ -1065,6 +1207,32 @@ export default {
 .guess-input:disabled {
   background: #f5f5f5;
   cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.guess-counter {
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+  color: #666;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.out-of-guesses {
+  color: #ff6b6b;
+  font-weight: 600;
+  animation: pulse 1s infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
 }
 
 /* Fuzzy Search Suggestions Dropdown */

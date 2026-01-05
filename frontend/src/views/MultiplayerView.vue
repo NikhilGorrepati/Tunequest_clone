@@ -145,20 +145,11 @@ export default {
         error.value = ''
         playerId.value = generatePlayerId()
 
-        // Pick a random song
-        if (songs.value.length === 0) {
-          error.value = 'No songs available. Please try again later.'
-          connecting.value = false
-          return
-        }
-        const randomSong = songs.value[Math.floor(Math.random() * songs.value.length)]
-        selectedSongId.value = randomSong._id
-
         // Connect to WebSocket
         await multiplayerService.connect(playerId.value)
 
-        // Create room
-        multiplayerService.createRoom(username.value, selectedSongId.value)
+        // Create room (backend will select 5 random songs)
+        multiplayerService.createRoom(username.value)
       } catch (err) {
         console.error('Failed to create room:', err)
         error.value = 'Failed to create room. Please try again.'
@@ -242,19 +233,26 @@ export default {
 
     const handlePlayerProgress = (payload) => {
       console.log('Player progress in view:', payload)
+      console.log('Score received:', payload.score, 'Song score:', payload.song_score)
       if (currentRoom.value) {
         // Update the specific player's data in the room
         const playerIndex = currentRoom.value.players.findIndex(
           (p) => p.player_id === payload.player_id,
         )
         if (playerIndex !== -1) {
-          currentRoom.value.players[playerIndex] = {
+          // Use array splice to ensure Vue reactivity
+          const updatedPlayer = {
             ...currentRoom.value.players[playerIndex],
             guesses_count: payload.guesses_count,
             information_level: payload.information_level,
             unlocked_tracks: payload.unlocked_tracks,
             solved: payload.is_correct,
+            score: payload.score,
+            song_score: payload.song_score,
+            time_taken: payload.time_taken,
           }
+          console.log('Updating player with score:', updatedPlayer.score)
+          currentRoom.value.players.splice(playerIndex, 1, updatedPlayer)
         }
       }
     }
