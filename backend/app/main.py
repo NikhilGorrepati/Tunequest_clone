@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Depends, status
+from fastapi import FastAPI, HTTPException, Depends, status, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from contextlib import asynccontextmanager
@@ -6,9 +6,11 @@ from dotenv import load_dotenv
 from app.db import init_db
 from app.models import Song, User, GameStats, UserRegister
 from app.auth import get_password_hash, verify_password, create_access_token, get_current_user
+from app.multiplayer import manager
 from datetime import datetime, timedelta
 from typing import List
 from pydantic import BaseModel
+import json
 
 load_dotenv()
 
@@ -136,3 +138,232 @@ async def get_user_history(current_user: User = Depends(get_current_user)):
         })
         
     return results
+
+
+# --- MULTIPLAYER WEBSOCKET ROUTES ---
+
+@app.websocket("/ws/multiplayer/{player_id}")
+async def multiplayer_websocket(websocket: WebSocket, player_id: str):
+    """WebSocket endpoint for competitive multiplayer"""
+    await manager.connect(websocket, player_id)
+    
+    try:
+        while True:
+            # Receive message from client
+            data = await websocket.receive_text()
+            message = json.loads(data)
+            
+            msg_type = message.get("type")
+            payload = message.get("payload", {})
+            
+            if msg_type == "CREATE_ROOM":
+                # Create a new game room
+                username = payload.get("username")
+                song_id = payload.get("song_id")
+                
+                # Fetch song details for server-side validation
+                try:
+                    from app.models import Song
+                    from beanie import PydanticObjectId
+                    
+                    song = await Song.get(PydanticObjectId(song_id))
+                    song_title = song.normalized_title or song.title.lower()
+                    song_artist = song.artist.lower()
+                except Exception as e:
+                    print(f"Error fetching song: {e}")
+                    song_title = ""
+                    song_artist = ""
+                
+                room_code = await manager.create_room(player_id, username, song_id, song_title, song_artist)
+                room = manager.get_room(room_code)
+                
+                await manager.send_personal_message({
+                    "type": "ROOM_CREATED",
+                    "payload": room.to_dict()
+                }, player_id)
+                
+            elif msg_type == "JOIN_ROOM":
+                # Join an existing room
+                username = payload.get("username")
+                room_code = payload.get("room_code")
+                
+                success = await manager.join_room(player_id, username, room_code)
+                
+                if success:
+                    room = manager.get_room(room_code)
+                    
+                    # Notify all players in room
+                    await manager.broadcast_to_room({
+                        "type": "PLAYER_JOINED",
+                        "payload": {
+                            "player_id": player_id,
+                            "username": username,
+                            "room": room.to_dict()
+                        }
+                    }, room_code)
+                else:
+                    await manager.send_personal_message({
+                        "type": "ERROR",
+                        "payload": {"message": "Failed to join room"}
+                    }, player_id)
+                    
+            elif msg_type == "LEAVE_ROOM":
+                # Leave current room
+                room = manager.get_player_room(player_id)
+                if room:
+                    username = room.players[player_id].username
+                    room_code = room.code
+                    
+                    manager.disconnect(player_id)
+                    
+                    # Notify remaining players
+                    await manager.broadcast_to_room({
+                        "type": "PLAYER_LEFT",
+                        "payload": {
+                            "player_id": player_id,
+                            "username": username,
+                            "room": room.to_dict() if room_code in manager.rooms else None
+                        }
+                    }, room_code)
+                    
+            elif msg_type == "START_GAME":
+                # Host starts the game
+                success = await manager.start_game(player_id)
+                
+                if success:
+                    room = manager.get_player_room(player_id)
+                    
+                    # Fetch song stems for audio playback
+                    try:
+                        from app.models import Song
+                        from beanie import PydanticObjectId
+                        
+                        song = await Song.get(PydanticObjectId(room.song_id))
+                        stems = {
+                            "vocals": song.stems.vocals,
+                            "drums": song.stems.drums,
+                            "bass": song.stems.bass,
+                            "other": song.stems.other
+                        }
+                        song_info = {
+                            "title": song.title,
+                            "artist": song.artist
+                        }
+                    except Exception as e:
+                        print(f"Error fetching stems: {e}")
+                        stems = {}
+                        song_info = {}
+                    
+                    await manager.broadcast_to_room({
+                        "type": "GAME_STARTED",
+                        "payload": {
+                            "song_id": room.song_id,
+                            "start_time": room.start_time.isoformat(),
+                            "stems": stems,
+                            "song_info": song_info
+                        }
+                    }, room.code)
+                else:
+                    await manager.send_personal_message({
+                        "type": "ERROR",
+                        "payload": {"message": "Cannot start game"}
+                    }, player_id)
+                    
+            elif msg_type == "GUESS_SUBMIT":
+                # Player submits a guess (COMPETITIVE MODE with server validation)
+                guess = payload.get("guess")
+                time_taken = payload.get("time_taken")
+                
+                room = manager.get_player_room(player_id)
+                if room and guess:
+                    result = await manager.submit_guess(player_id, guess, time_taken)
+                    
+                    if result:
+                        is_correct, player_data, room_data, result_type = result
+                        
+                        # Broadcast progress update (ghost tracking)
+                        await manager.broadcast_to_room({
+                            "type": "PLAYER_PROGRESS",
+                            "payload": {
+                                "player_id": player_id,
+                                "username": player_data["username"],
+                                "guess": guess,
+                                "is_correct": is_correct,
+                                "information_level": player_data["information_level"],
+                                "unlocked_tracks": player_data["unlocked_tracks"],
+                                "guesses_count": player_data["guesses_count"]
+                            }
+                        }, room.code)
+                        
+                        if result_type == "first_solver":
+                            # First person solved - trigger final stand
+                            await manager.broadcast_to_room({
+                                "type": "FINAL_STAND",
+                                "payload": {
+                                    "first_solver_id": player_id,
+                                    "first_solver_username": player_data["username"],
+                                    "countdown_seconds": 10,
+                                    "room": room_data
+                                }
+                            }, room.code)
+                        elif result_type == "solved":
+                            # Someone else solved during final stand
+                            await manager.broadcast_to_room({
+                                "type": "PLAYER_SOLVED",
+                                "payload": {
+                                    "player_id": player_id,
+                                    "player_data": player_data,
+                                    "room": room_data
+                                }
+                            }, room.code)
+                            
+                            # Check if game is over
+                            if room_data["status"] == "finished":
+                                await manager.broadcast_to_room({
+                                    "type": "GAME_FINISHED",
+                                    "payload": {
+                                        "podium": room_data["podium"],
+                                        "final_standings": room.get_leaderboard()
+                                    }
+                                }, room.code)
+                        elif result_type == "wrong":
+                            # Wrong guess - broadcast unlocked tracks
+                            await manager.broadcast_to_room({
+                                "type": "TRACK_UNLOCKED",
+                                "payload": {
+                                    "player_id": player_id,
+                                    "username": player_data["username"],
+                                    "unlocked_tracks": player_data["unlocked_tracks"],
+                                    "information_level": player_data["information_level"]
+                                }
+                            }, room.code)
+                        
+            elif msg_type == "MUTE_TRACK":
+                # Player mutes/unmutes a track
+                track = payload.get("track")
+                volume = payload.get("volume")
+                
+                await manager.mute_track(player_id, track, volume)
+                
+            elif msg_type == "UPDATE_STATE":
+                # Broadcast general state update
+                room = manager.get_player_room(player_id)
+                if room:
+                    await manager.broadcast_to_room({
+                        "type": "UPDATE_STATE",
+                        "payload": room.to_dict()
+                    }, room.code)
+                    
+    except WebSocketDisconnect:
+        manager.disconnect(player_id)
+        
+        # Notify room if player was in one
+        room = manager.get_player_room(player_id)
+        if room:
+            await manager.broadcast_to_room({
+                "type": "PLAYER_DISCONNECTED",
+                "payload": {
+                    "player_id": player_id,
+                    "room": room.to_dict()
+                }
+            }, room.code)
