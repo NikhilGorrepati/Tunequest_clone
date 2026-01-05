@@ -517,10 +517,18 @@ export default {
 
       // Update audio volumes for newly unlocked tracks
       if (payload.player_id === props.playerId && audioElements.value) {
+        console.log('Updating volumes for unlocked tracks:', payload.unlocked_tracks)
         payload.unlocked_tracks.forEach((track) => {
-          if (audioElements.value[track] && isPlaying.value) {
+          const audio = audioElements.value[track]
+          if (audio) {
             const effectiveVolume = volumes.value[track]
-            audioElements.value[track].volume = effectiveVolume
+            audio.volume = effectiveVolume
+            console.log(`Set ${track} volume to ${effectiveVolume}`)
+
+            // If audio is already playing, ensure it continues with new volume
+            if (isPlaying.value && audio.paused) {
+              audio.play().catch((err) => console.error(`Error playing ${track}:`, err))
+            }
           }
         })
 

@@ -76,10 +76,21 @@ async def read_users_me(current_user: User = Depends(get_current_user)):
 
 @app.get("/daily-song")
 async def get_daily_song():
-    song = await Song.find_one()
-    if not song:
+    """Get the daily challenge song - same song for all users on the same day"""
+    import random
+    
+    songs = await Song.find_all().to_list()
+    if not songs:
         return {"error": "No songs in database"}
-    return song
+    
+    # Use today's date as seed so everyone gets the same song today
+    today = datetime.utcnow().date()
+    seed = int(today.strftime("%Y%m%d"))  # e.g., 20260105
+    
+    random.seed(seed)
+    daily_song = random.choice(songs)
+    
+    return daily_song
 
 @app.get("/songs/titles")
 async def get_song_titles():

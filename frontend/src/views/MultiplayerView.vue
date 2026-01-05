@@ -240,6 +240,25 @@ export default {
       }
     }
 
+    const handlePlayerProgress = (payload) => {
+      console.log('Player progress in view:', payload)
+      if (currentRoom.value) {
+        // Update the specific player's data in the room
+        const playerIndex = currentRoom.value.players.findIndex(
+          (p) => p.player_id === payload.player_id,
+        )
+        if (playerIndex !== -1) {
+          currentRoom.value.players[playerIndex] = {
+            ...currentRoom.value.players[playerIndex],
+            guesses_count: payload.guesses_count,
+            information_level: payload.information_level,
+            unlocked_tracks: payload.unlocked_tracks,
+            solved: payload.is_correct,
+          }
+        }
+      }
+    }
+
     // Setup WebSocket listeners
     onMounted(() => {
       fetchSongs()
@@ -248,6 +267,7 @@ export default {
       multiplayerService.on('ROOM_CREATED', handleRoomCreated)
       multiplayerService.on('PLAYER_JOINED', handlePlayerJoined)
       multiplayerService.on('GAME_STARTED', handleGameStarted)
+      multiplayerService.on('PLAYER_PROGRESS', handlePlayerProgress)
       multiplayerService.on('PLAYER_LEFT', handlePlayerLeft)
       multiplayerService.on('UPDATE_STATE', handleUpdateState)
       multiplayerService.on('ERROR', handleError)
