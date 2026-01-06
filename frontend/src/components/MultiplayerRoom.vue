@@ -1,1743 +1,517 @@
 <template>
   <div class="multiplayer-room">
-    <!-- Room Header -->
-    <div class="room-header">
-      <div class="header-content">
-        <h2>🎮 Room: {{ room.code }}</h2>
-        <div class="room-info">
-          <span class="player-count">👥 {{ room.player_count }} Players</span>
-          <span class="status-badge" :class="statusClass">
-            {{ statusText }}
-          </span>
+    <!-- 1. ROOM BOX AT THE TOP -->
+    <header class="room-header-large mb-8">
+      <div class="header-main">
+        <span class="text-xs uppercase tracking-widest text-muted">Room Code</span>
+        <h1 class="room-code-display">{{ room.code }}</h1>
+        <div class="header-badges">
+          <span class="badge badge-lg">👥 {{ room.player_count }} Players</span>
+          <span class="badge badge-lg" :class="statusClass">{{ statusText }}</span>
+          <span class="badge badge-lg border-accent text-accent">{{ room.game_mode.toUpperCase() }}</span>
         </div>
       </div>
       <div class="header-actions">
-        <button class="btn-copy" @click="copyRoomCode" title="Copy room code">📋 Copy Code</button>
-        <button class="btn-leave" @click="$emit('leave')">❌ Leave Room</button>
+        <button class="btn btn-ghost btn-lg mr-3" @click="copyRoomCode">Copy</button>
+        <button class="btn btn-ghost btn-lg border-danger text-danger" @click="$emit('leave')"> Leave</button>
       </div>
-    </div>
+    </header>
 
-    <!-- Main Content -->
-    <div class="room-content">
-      <!-- Players List -->
-      <div class="players-panel">
-        <h3>🏆 Leaderboard</h3>
-        <div class="players-list">
-          <div
-            v-for="(player, index) in sortedPlayers"
-            :key="player.player_id"
-            class="player-card"
-            :class="{
-              'is-you': player.player_id === playerId,
-              'is-winner': room.winner === player.player_id,
-              'has-solved': player.solved,
-            }"
-          >
-            <div class="player-rank">{{ index + 1 }}</div>
-            <div class="player-info">
-              <div class="player-name">
-                {{ player.username }}
-                <span v-if="player.player_id === room.host_id" class="host-badge">👑</span>
-                <span v-if="player.player_id === playerId" class="you-badge">(You)</span>
+    <!-- 2. MAIN GRID -->
+    <div class="main-layout-grid">
+      <aside class="card leaderboard-card">
+        <div class="card-pad">
+          <h2 class="section-title">🏆 Leaderboard</h2>
+          <div class="players-list-large">
+            <div v-for="(player, index) in sortedPlayers" :key="player.player_id" 
+                 class="player-row-large" :class="{ 'is-you': player.player_id === playerId, 'has-solved': player.solved }">
+              <div class="p-rank">{{ index + 1 }}</div>
+              <div class="p-info">
+                <div class="p-name">{{ player.username }} <span v-if="player.player_id === room.host_id"></span></div>
+                <div class="p-meta">{{ player.score }} pts • {{ player.guesses_count }}/6 guesses</div>
               </div>
-              <div class="player-stats">
-                <span>🎯 {{ player.score }} pts</span>
-                <span v-if="player.solved">✅ Solved in {{ player.guesses_count }} guesses</span>
-                <span v-else-if="room.status === 'playing'">
-                  🤔 {{ player.guesses_count }} guesses
-                </span>
-              </div>
+              <div v-if="player.solved" class="p-status"></div>
             </div>
           </div>
         </div>
-      </div>
+      </aside>
 
-      <!-- Game Area -->
-      <div class="game-panel">
-        <!-- Waiting State -->
-        <div v-if="room.status === 'waiting'" class="waiting-screen">
-          <div class="waiting-content">
-            <h3>⏳ Waiting for Players...</h3>
-            <p>
-              Share the room code <strong>{{ room.code }}</strong> with your friends!
-            </p>
+      <main class="card game-card">
+        <div class="card-pad">
+          <div v-if="room.status === 'playing'" class="game-engine">
+            <div class="game-top-bar flex-between mb-8">
+              <div>
+                <h2 class="m-0">Song {{ (room.current_song_index || 0) + 1 }} / 5</h2>
+                <p class="text-accent text-lg font-bold" v-if="room.game_mode === 'cooperative'">Team Effort</p>
+              </div>
+              <div class="timer-display-giant" :class="{ 'critical': timeRemaining < 30 }">{{ formattedTime }}</div>
+            </div>
 
-            <div v-if="isHost" class="host-controls">
-              <p class="info-text">You are the host. Start the game when ready!</p>
-              <button class="btn-start" @click="startGame" :disabled="room.player_count < 2">
-                {{ room.player_count < 2 ? 'Need at least 2 players' : '🚀 Start Game' }}
+            <div class="mixer-section-large mb-8">
+              <button class="btn btn-primary btn-giant w-full mb-8" @click="togglePlay" :disabled="audioLoading">
+                {{ isPlaying ? '⏸ STOP AUDIO' : '▶ PLAY CLIP' }}
               </button>
-            </div>
-            <div v-else class="waiting-message">
-              <p>Waiting for the host to start the game...</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Playing State -->
-        <div v-else-if="room.status === 'playing'" class="game-screen">
-          <div class="game-header">
-            <h3>🎵 {{ room.game_mode === 'cooperative' ? '🤝 The Band - Work Together!' : 'Guess the Song!' }}</h3>
-            <div class="song-progress">
-              Song {{ (room.current_song_index || 0) + 1 }} / {{ room.total_songs || 5 }}
-            </div>
-            <div
-              class="timer"
-              :class="{
-                'timer-warning': 180 - gameTime <= 30,
-                'timer-critical': 180 - gameTime <= 10,
-              }"
-            >
-              ⏱️ {{ formattedTime }}
-            </div>
-          </div>
-
-          <!-- Cooperative Mode Info Banner -->
-          <div v-if="room.game_mode === 'cooperative'" class="coop-banner">
-            <div class="coop-info">
-              <span class="coop-stat">🎯 Team Guesses: {{ room.shared_guesses_count || 0 }} / 6</span>
-              <span class="coop-stat">📊 Level: {{ room.shared_information_level || 1 }} / 5</span>
-              <span class="coop-stat">💎 Team Score: {{ room.team_score || 0 }}</span>
-            </div>
-          </div>
-
-          <!-- Audio Player Controls -->
-          <div class="audio-controls">
-            <button class="btn-play" @click="togglePlay">
-              {{ isPlaying ? '⏸️ Pause' : '▶️ Play' }}
-            </button>
-
-            <!-- Track Volume Controls -->
-            <div class="track-controls">
-              <div
-                v-for="track in tracks"
-                :key="track"
-                class="track-control"
-                :class="{ 'track-locked': !unlockedTracks.includes(track) }"
-              >
-                <label>
-                  {{ track }}
-                  <span v-if="!unlockedTracks.includes(track)" class="lock-icon">🔒</span>
-                </label>
-                <input
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.1"
-                  :value="volumes[track]"
-                  :disabled="!unlockedTracks.includes(track)"
-                  @input="updateVolume(track, $event.target.value)"
-                />
-                <button
-                  class="btn-mute"
-                  @click="toggleMute(track)"
-                  :class="{ muted: volumes[track] === 0 }"
-                  :disabled="!unlockedTracks.includes(track)"
-                >
-                  {{ volumes[track] === 0 ? '🔇' : '🔊' }}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Guess Input with Fuzzy Search -->
-          <div class="guess-section">
-            <div class="search-wrapper">
-              <input
-                v-model="currentGuess"
-                type="text"
-                :placeholder="getGuessingPlaceholder()"
-                @keyup.enter="handleEnterKey"
-                :disabled="!canMakeGuess"
-                class="guess-input"
-              />
-
-              <!-- Guess Counter -->
-              <div v-if="currentPlayer" class="guess-counter">
-                <template v-if="room.game_mode === 'cooperative'">
-                  🤝 Team: {{ room.shared_guesses_count || 0 }} / 6 guesses
-                  <span v-if="room.shared_guesses_count >= 6" class="out-of-guesses"
-                    >❌ No more team guesses!</span
-                  >
-                </template>
-                <template v-else>
-                  {{ currentPlayer.guesses_count }} / 6 guesses
-                  <span v-if="currentPlayer.is_out_of_guesses" class="out-of-guesses"
-                    >❌ No more guesses!</span
-                  >
-                </template>
-              </div>
-
-              <!-- Fuzzy Search Suggestions -->
-              <transition name="slide-up">
-                <ul
-                  v-if="suggestedSongs.length && currentGuess.length >= 2 && canMakeGuess"
-                  class="suggestions"
-                >
-                  <li
-                    v-for="song in suggestedSongs"
-                    :key="song.id"
-                    @click="submitGuessFromSearch(song)"
-                  >
-                    <div class="suggestion-info">
-                      <span class="suggestion-title">{{ song.title }}</span>
-                      <span class="suggestion-artist">{{ song.artist }}</span>
-                    </div>
-                    <span class="suggestion-arrow">→</span>
-                  </li>
-                </ul>
-              </transition>
-            </div>
-          </div>
-
-          <!-- Guess History -->
-          <div v-if="room.game_mode === 'cooperative' ? (room.shared_guess_history && room.shared_guess_history.length > 0) : (guessHistory.length > 0)" class="guess-history">
-            <h4>{{ room.game_mode === 'cooperative' ? '🤝 Team Guesses:' : 'Your Guesses:' }}</h4>
-            <div class="history-list">
-              <!-- Cooperative: Show all team guesses with player names -->
-              <template v-if="room.game_mode === 'cooperative'">
-                <div
-                  v-for="(guess, index) in room.shared_guess_history"
-                  :key="index"
-                  class="history-item"
-                  :class="{ correct: guess.correct }"
-                >
-                  <strong>{{ guess.username }}:</strong> {{ guess.guess }} {{ guess.correct ? '✅' : '❌' }}
+              <div class="mixer-grid-large">
+                <div v-for="track in tracks" :key="track" class="stem-box" :class="{ 'locked': !unlockedTracks.includes(track) }">
+                  <div class="stem-label-large"><span>{{ track }}</span><span v-if="!unlockedTracks.includes(track)">🔒</span></div>
+                  <input type="range" min="0" max="1" step="0.1" v-model="volumes[track]" :disabled="!unlockedTracks.includes(track)" @input="handleVolumeChange(track)" class="giant-slider" />
                 </div>
-              </template>
-              <!-- Competitive: Show only your guesses -->
-              <template v-else>
-                <div
-                  v-for="(guess, index) in guessHistory"
-                  :key="index"
-                  class="history-item"
-                  :class="{ correct: guess.correct }"
-                >
-                  {{ guess.text }} {{ guess.correct ? '✅' : '❌' }}
-                </div>
-              </template>
-            </div>
-          </div>
-
-          <!-- Game Feed (Other players' actions) -->
-          <div class="game-feed">
-            <div
-              v-for="(event, index) in gameFeed"
-              :key="index"
-              class="feed-item"
-              :class="event.type"
-            >
-              {{ event.message }}
-            </div>
-          </div>
-        </div>
-
-        <!-- Finished State -->
-        <div v-else-if="room.status === 'finished'" class="finished-screen">
-          <div class="winner-announcement">
-            <h2>🎉 Game Over!</h2>
-            
-            <!-- Cooperative Mode Results -->
-            <div v-if="room.game_mode === 'cooperative'" class="coop-results">
-              <h3>🤝 Team Result</h3>
-              <div class="team-score-display">
-                <p class="team-final-score">Final Team Score: {{ room.team_score || 0 }} points</p>
-                <p class="team-message">{{ room.team_score > 0 ? '✅ Great teamwork!' : '❌ Better luck next time!' }}</p>
               </div>
             </div>
-            
-            <!-- Competitive Mode Results -->
-            <div v-else-if="room.winner" class="winner-info">
-              <h3>{{ getWinnerName() }} won the game! 🏆</h3>
+
+            <!-- GUESS AREA WITH FIXED DROPDOWN -->
+           <div class="guess-area-large relative">
+  <div v-if="!playerHasSolved && canMakeGuess" class="relative w-full">
+    <input
+      v-model="currentGuess"
+      type="text"
+      class="input giant-input"
+      :placeholder="getGuessingPlaceholder()"
+      @keyup.enter="handleEnterKey"
+      autocomplete="off"
+    />
+    <!-- FUZZY LIST: Ensure it's inside the 'relative' div -->
+    <ul v-if="suggestedSongs.length && currentGuess.length >= 2" class="giant-suggestions">
+      <li v-for="song in suggestedSongs" :key="song.id" @click="submitGuessFromSearch(song)">
+        <span class="s-title">{{ song.title }}</span>
+        <span class="s-artist text-muted">{{ song.artist }}</span>
+      </li>
+    </ul>
+  </div>
+  <div v-else-if="playerHasSolved" class="status-msg success-glow">CORRECT! WAITING...</div>
+  <div v-else class="status-msg text-danger">OUT OF TRIES</div>
+</div>
+
+            <div class="activity-footer mt-8">
+               <div class="footer-box">
+                 <h4 class="text-muted uppercase text-xs mb-3">History</h4>
+                 <div class="history-pills">
+                   <span v-for="(g, i) in displayedHistory" :key="i" class="badge badge-lg" :class="g.correct ? 'border-success' : 'border-danger'">{{ g.guess || g.text }}</span>
+                 </div>
+               </div>
+               <!-- Inside <div class="activity-footer"> -->
+<div class="footer-box">
+  <h4 class="text-muted uppercase text-xs mb-3">History</h4>
+  <div class="history-pills">
+    <span 
+      v-for="(g, i) in displayedHistory" :key="i" 
+      class="badge badge-lg" 
+      :class="g.correct ? 'border-success text-success' : 'border-danger text-danger'"
+    >
+      {{ g.guess || g.text }} {{ g.correct ? 'correct' : 'wrong' }}
+    </span>
+  </div>
+</div>
             </div>
           </div>
 
-          <div class="final-standings">
-            <h3>{{ room.game_mode === 'cooperative' ? '🤝 Team Members:' : 'Final Standings:' }}</h3>
-            <div class="standings-list">
-              <div
-                v-for="(player, index) in sortedPlayers"
-                :key="player.player_id"
-                class="standing-item"
-              >
-                <span class="rank">{{ index + 1 }}.</span>
-                <span class="name">{{ player.username }}</span>
-                <span class="score">{{ player.score }} pts</span>
-              </div>
-            </div>
+          <div v-else-if="room.status === 'waiting'" class="py-12 text-center">
+             <h1 class="giant-text mb-4">⏳ Waiting...</h1>
+             <button v-if="isHost" class="btn btn-primary btn-giant w-full max-w-lg" @click="startGame" :disabled="room.player_count < 2">START GAME</button>
+             <p v-else class="text-accent text-2xl animate-pulse">Host is preparing the quest!</p>
           </div>
-
-          <div class="finished-actions">
-            <button v-if="isHost" class="btn-new-game" @click="$emit('leave')">
-              Start New Game
-            </button>
-            <button class="btn-secondary" @click="$emit('leave')">Return to Multiplayer</button>
-          </div>
+          <div v-else class="py-12 text-center"><h1 class="giant-text text-accent">Quest Over!</h1><button class="btn btn-primary btn-lg mt-6" @click="$emit('leave')">Back to Lobby</button></div>
         </div>
-      </div>
+      </main>
     </div>
   </div>
 </template>
 
-<script>
+<script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import multiplayerService from '../services/multiplayerService'
 import { SongMatcher } from '../services/SongMatcher'
-import { AudioProgressionController } from '../services/AudioProgressionController'
 import { useSongStore } from '../stores/songs'
 
-export default {
-  name: 'MultiplayerRoom',
-  props: {
-    room: {
-      type: Object,
-      required: true,
-    },
-    playerId: {
-      type: String,
-      required: true,
-    },
-    username: {
-      type: String,
-      required: true,
-    },
-  },
-  emits: ['leave'],
-  setup(props, { emit }) {
-    const songStore = useSongStore()
+const props = defineProps(['room', 'playerId', 'username'])
+const emit = defineEmits(['leave'])
+const songStore = useSongStore()
+const songMatcher = ref(null)
+const currentGuess = ref('')
+const guessHistory = ref([])
+const gameFeed = ref([])
+const isPlaying = ref(false)
+const audioLoading = ref(false)
+const timeRemaining = ref(180)
+const gameTimer = ref(null)
+const playbackTimeout = ref(null)
+const tracks = ['drums', 'bass', 'other', 'vocals']
+const volumes = ref({ vocals: 1, drums: 1, bass: 1, other: 1 })
+const audioElements = ref({})
 
-    // OOP Service Instances
-    const songMatcher = ref(null)
-    const audioProgression = ref(new AudioProgressionController())
+const progression = [
+  { duration: 2, multipliers: { drums: 1.0, bass: 0, other: 0, vocals: 0 } },
+  { duration: 4, multipliers: { drums: 1.0, bass: 1.0, other: 0, vocals: 0 } },
+  { duration: 6, multipliers: { drums: 1.0, bass: 1.0, other: 1.0, vocals: 0 } },
+  { duration: 8, multipliers: { drums: 1.0, bass: 1.0, other: 1.0, vocals: 0.5 } },
+  { duration: 10, multipliers: { drums: 1.0, bass: 1.0, other: 1.0, vocals: 1.0 } },
+  { duration: 10, multipliers: { drums: 1.0, bass: 1.0, other: 1.0, vocals: 1.0 } },
+]
 
-    // Progressive Reveal Configuration (matching single player)
-    const progression = [
-      { duration: 2, multipliers: { drums: 1.0, bass: 0, other: 0, vocals: 0 } }, // Level 1
-      { duration: 4, multipliers: { drums: 1.0, bass: 1.0, other: 0, vocals: 0 } }, // Level 2
-      { duration: 6, multipliers: { drums: 1.0, bass: 1.0, other: 1.0, vocals: 0 } }, // Level 3
-      { duration: 8, multipliers: { drums: 1.0, bass: 1.0, other: 1.0, vocals: 0.5 } }, // Level 4 (50% vocals)
-      { duration: 10, multipliers: { drums: 1.0, bass: 1.0, other: 1.0, vocals: 1.0 } }, // Level 5 (100% vocals)
-    ]
+const isHost = computed(() => props.room.host_id === props.playerId)
+const currentPlayer = computed(() => props.room.players.find(p => p.player_id === props.playerId))
+const sortedPlayers = computed(() => [...props.room.players].sort((a, b) => b.score - a.score))
+const playerHasSolved = computed(() => currentPlayer.value?.solved)
+const canMakeGuess = computed(() => (currentPlayer.value?.guesses_count || 0) < 6 && timeRemaining.value > 0)
+const unlockedTracks = computed(() => props.room.game_mode === 'cooperative' ? props.room.shared_unlocked_tracks || ['drums'] : currentPlayer.value?.unlocked_tracks || ['drums'])
+const currentProgression = computed(() => progression[Math.min((currentPlayer.value?.information_level || 1) - 1, 5)])
+const suggestedSongs = computed(() => (songMatcher.value && currentGuess.value.length >= 2) ? songMatcher.value.search(currentGuess.value, 5) : [])
+const displayedHistory = computed(() => props.room.game_mode === 'cooperative' ? props.room.shared_guess_history || [] : guessHistory.value)
+const formattedTime = computed(() => `${Math.floor(timeRemaining.value / 60)}:${(timeRemaining.value % 60).toString().padStart(2, '0')}`)
+const statusClass = computed(() => `status-${props.room.status}`)
+const statusText = computed(() => props.room.status === 'playing' ? 'In Progress' : props.room.status)
 
-    const currentGuess = ref('')
-    const guessHistory = ref([])
-    const gameFeed = ref([])
-    const isPlaying = ref(false)
-    const gameTime = ref(0)
-    const gameTimer = ref(null)
-    const durationTimer = ref(null)
-    const tracks = ['vocals', 'drums', 'bass', 'other']
-    const volumes = ref({
-      vocals: 1,
-      drums: 1,
-      bass: 1,
-      other: 1,
-    })
-    const audioElements = ref({})
-    const stems = ref(null)
+const startGame = () => multiplayerService.startGame()
+const togglePlay = () => isPlaying.value ? stopPlayback() : startPlayback()
 
-    // Computed properties
-    const isHost = computed(() => props.room.host_id === props.playerId)
-
-    const sortedPlayers = computed(() => {
-      return [...props.room.players].sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score
-        if (a.time_taken !== b.time_taken) return a.time_taken - b.time_taken
-        return a.guesses_count - b.guesses_count
-      })
-    })
-
-    const currentPlayer = computed(() => {
-      return props.room.players.find((p) => p.player_id === props.playerId)
-    })
-
-    const playerHasSolved = computed(() => {
-      return currentPlayer.value?.solved || false
-    })
-
-    const unlockedTracks = computed(() => {
-      // In cooperative mode, use shared unlocked tracks
-      if (props.room.game_mode === 'cooperative') {
-        return props.room.shared_unlocked_tracks || ['drums']
-      }
-      return currentPlayer.value?.unlocked_tracks || ['drums']
-    })
-
-    const currentProgression = computed(() => {
-      // In cooperative mode, use shared information level
-      const level = props.room.game_mode === 'cooperative' 
-        ? (props.room.shared_information_level || 1)
-        : (currentPlayer.value?.information_level || 1)
-      return progression[Math.min(level - 1, progression.length - 1)]
-    })
-
-    const canMakeGuess = computed(() => {
-      if (!currentPlayer.value) return false
-      // Check if time has run out (3 minutes = 180 seconds)
-      const timeRemaining = 180 - gameTime.value
-      if (timeRemaining <= 0) return false
-
-      // Cooperative mode: check shared guesses
-      if (props.room.game_mode === 'cooperative') {
-        const sharedGuesses = props.room.shared_guesses_count || 0
-        return !currentPlayer.value.solved && sharedGuesses < 6
-      }
-
-      // Competitive mode: check individual guesses
-      return (
-        !currentPlayer.value.solved &&
-        !currentPlayer.value.is_out_of_guesses &&
-        currentPlayer.value.guesses_count < 6
-      )
-    })
-
-    // Fuzzy search suggestions
-    const suggestedSongs = computed(() => {
-      if (!songMatcher.value || currentGuess.value.length < 2) {
-        return []
-      }
-      return songMatcher.value.search(currentGuess.value, 5)
-    })
-
-    const statusClass = computed(() => {
-      return `status-${props.room.status}`
-    })
-
-    const statusText = computed(() => {
-      const statuses = {
-        waiting: 'Waiting',
-        playing: 'In Progress',
-        finished: 'Finished',
-      }
-      return statuses[props.room.status] || props.room.status
-    })
-
-    const formattedTime = computed(() => {
-      // Count down from 3 minutes (180 seconds)
-      const timeRemaining = Math.max(0, 180 - gameTime.value)
-      const minutes = Math.floor(timeRemaining / 60)
-      const seconds = timeRemaining % 60
-      return `${minutes}:${seconds.toString().padStart(2, '0')}`
-    })
-
-    // Methods
-    const getGuessingPlaceholder = () => {
-      if (!currentPlayer.value) return 'Waiting...'
-
-      const timeRemaining = 180 - gameTime.value
-      if (timeRemaining <= 0) return "⏱️ Time's up!"
-      if (currentPlayer.value.solved) return '✅ You solved it!'
-      if (currentPlayer.value.is_out_of_guesses || currentPlayer.value.guesses_count >= 6) {
-        return '❌ Out of guesses!'
-      }
-      return 'Search for song or artist...'
+const startPlayback = () => {
+  isPlaying.value = true
+  const stage = currentProgression.value
+  tracks.forEach(track => {
+    const audio = audioElements.value[track]
+    if (audio) {
+      audio.volume = unlockedTracks.value.includes(track) ? (volumes.value[track] * stage.multipliers[track]) : 0
+      audio.currentTime = 0
+      audio.play().catch(() => {})
     }
-
-    const copyRoomCode = () => {
-      navigator.clipboard.writeText(props.room.code)
-      alert(`Room code ${props.room.code} copied to clipboard!`)
-    }
-
-    const startGame = () => {
-      if (isHost.value && props.room.player_count >= 2) {
-        multiplayerService.startGame()
-      }
-    }
-
-    const togglePlay = () => {
-      if (!stems.value) return
-
-      isPlaying.value = !isPlaying.value
-
-      if (isPlaying.value) {
-        // Get current progression stage
-        const stage = currentProgression.value
-        const duration = stage.duration
-
-        // Play all audio tracks with progressive reveal
-        tracks.forEach((track) => {
-          const audio = audioElements.value[track]
-          if (audio) {
-            // Apply progressive reveal with volume multipliers
-            const isUnlocked = unlockedTracks.value.includes(track)
-            const volumeMultiplier = stage.multipliers[track] || 0
-            const effectiveVolume = isUnlocked ? volumes.value[track] * volumeMultiplier : 0
-            audio.volume = effectiveVolume
-
-            // Reset to start and play
-            audio.currentTime = 0
-            audio.play().catch((err) => console.error(`Error playing ${track}:`, err))
-          }
-        })
-
-        // Set duration timer to stop audio after duration limit
-        if (durationTimer.value) clearTimeout(durationTimer.value)
-        durationTimer.value = setTimeout(() => {
-          stopPlayback()
-        }, duration * 1000)
-      } else {
-        stopPlayback()
-      }
-    }
-
-    const stopPlayback = () => {
-      isPlaying.value = false
-      if (durationTimer.value) {
-        clearTimeout(durationTimer.value)
-        durationTimer.value = null
-      }
-
-      tracks.forEach((track) => {
-        const audio = audioElements.value[track]
-        if (audio) {
-          audio.pause()
-          audio.currentTime = 0
-        }
-      })
-    }
-
-    const loadAudio = (stemUrls) => {
-      // Create audio elements for each stem
-      tracks.forEach((track) => {
-        if (stemUrls[track]) {
-          const audio = new Audio(stemUrls[track])
-          audio.loop = false
-          // Start with volume based on whether track is unlocked
-          const isUnlocked = unlockedTracks.value.includes(track)
-          audio.volume = isUnlocked ? volumes.value[track] : 0
-          audioElements.value[track] = audio
-
-          // Sync all tracks to start at the same time
-          audio.addEventListener('canplaythrough', () => {
-            console.log(`${track} loaded (${isUnlocked ? 'unlocked' : 'locked'})`)
-          })
-        }
-      })
-    }
-
-    const syncAudioPlayback = () => {
-      // Synchronize all tracks to play together
-      const refAudio = audioElements.value['drums']
-      if (!refAudio) return
-
-      setInterval(() => {
-        const refTime = refAudio.currentTime
-        tracks.forEach((track) => {
-          const audio = audioElements.value[track]
-          if (audio && Math.abs(audio.currentTime - refTime) > 0.3) {
-            audio.currentTime = refTime
-          }
-        })
-      }, 1000)
-    }
-
-    const updateVolume = (track, value) => {
-      volumes.value[track] = parseFloat(value)
-
-      // Update the actual audio element volume (respect progressive reveal)
-      if (audioElements.value[track] && isPlaying.value) {
-        const isUnlocked = unlockedTracks.value.includes(track)
-        const volumeMultiplier = currentProgression.value.multipliers[track] || 0
-        const effectiveVolume = isUnlocked ? parseFloat(value) * volumeMultiplier : 0
-        audioElements.value[track].volume = effectiveVolume
-      }
-    }
-
-    const toggleMute = (track) => {
-      volumes.value[track] = volumes.value[track] === 0 ? 1 : 0
-
-      // Update the actual audio element volume (respect progressive reveal)
-      if (audioElements.value[track] && isPlaying.value) {
-        const isUnlocked = unlockedTracks.value.includes(track)
-        const volumeMultiplier = currentProgression.value.multipliers[track] || 0
-        const effectiveVolume = isUnlocked ? volumes.value[track] * volumeMultiplier : 0
-        audioElements.value[track].volume = effectiveVolume
-      }
-    }
-
-    const submitGuess = (songTitle) => {
-      if (!songTitle || playerHasSolved.value) return
-
-      // Send guess to server for validation (server handles correctness check)
-      multiplayerService.submitGuess(songTitle, gameTime.value)
-
-      // Clear input
-      currentGuess.value = ''
-    }
-
-    const submitGuessFromSearch = (song) => {
-      submitGuess(song.title)
-    }
-
-    const handleEnterKey = () => {
-      // Submit top suggestion when Enter is pressed
-      if (suggestedSongs.value.length > 0) {
-        submitGuessFromSearch(suggestedSongs.value[0])
-      } else if (currentGuess.value.trim()) {
-        // If no suggestions, submit raw text
-        submitGuess(currentGuess.value.trim())
-      }
-    }
-
-    const getWinnerName = () => {
-      const winner = props.room.players.find((p) => p.player_id === props.room.winner)
-      return winner?.username || 'Unknown'
-    }
-
-    // Start game timer
-    const startGameTimer = () => {
-      // SYNC FIX: Start timer from server time if available (for refreshes/late joins)
-      if (props.room.time_elapsed) {
-        gameTime.value = Math.floor(props.room.time_elapsed)
-      } else {
-        gameTime.value = 0
-      }
-
-      stopGameTimer()
-
-      gameTimer.value = setInterval(() => {
-        gameTime.value++
-      }, 1000)
-    }
-
-    const stopGameTimer = () => {
-      if (gameTimer.value) {
-        clearInterval(gameTimer.value)
-        gameTimer.value = null
-      }
-    }
-
-    // WebSocket event handlers
-    const handleGameStarted = (payload) => {
-      console.log('Game started:', payload)
-
-      // Store stems URLs and load audio
-      if (payload.stems) {
-        stems.value = payload.stems
-        loadAudio(payload.stems)
-        syncAudioPlayback()
-      }
-
-      // Initialize volumes from shared state in cooperative mode
-      if (props.room.game_mode === 'cooperative' && props.room.shared_volumes) {
-        volumes.value = { ...props.room.shared_volumes }
-      }
-
-      startGameTimer()
-      gameFeed.value.unshift({
-        type: 'info',
-        message: '🎮 Game started! Good luck!',
-      })
-    }
-
-    const handleGuessSubmitted = (payload) => {
-      console.log('Guess submitted:', payload)
-      if (payload.player_id !== props.playerId) {
-        const message = payload.is_correct
-          ? `${payload.username} guessed correctly! ✅`
-          : `${payload.username} made a guess ❌`
-        gameFeed.value.unshift({
-          type: payload.is_correct ? 'success' : 'info',
-          message,
-        })
-      }
-    }
-
-    const handlePlayerProgress = (payload) => {
-      console.log('Player progress:', payload)
-
-      // Update shared state for cooperative mode
-      if (payload.game_mode === 'cooperative') {
-        // Update room's shared cooperative state
-        if (payload.shared_guesses_count !== undefined) {
-          props.room.shared_guesses_count = payload.shared_guesses_count
-        }
-        if (payload.shared_information_level !== undefined) {
-          props.room.shared_information_level = payload.shared_information_level
-        }
-        if (payload.shared_unlocked_tracks !== undefined) {
-          props.room.shared_unlocked_tracks = payload.shared_unlocked_tracks
-        }
-        if (payload.shared_guess_history !== undefined) {
-          props.room.shared_guess_history = payload.shared_guess_history
-        }
-        if (payload.team_score !== undefined) {
-          props.room.team_score = payload.team_score
-        }
-      }
-
-      // Update guess history for current player
-      if (payload.player_id === props.playerId) {
-        guessHistory.value.push({
-          text: payload.guess,
-          correct: payload.is_correct,
-        })
-
-        // Add to game feed
-        if (payload.is_correct) {
-          gameFeed.value.unshift({
-            type: 'success',
-            message: payload.game_mode === 'cooperative' 
-              ? `✅ Correct! Team wins!` 
-              : `✅ Correct! You guessed it!`,
-          })
-        } else {
-          gameFeed.value.unshift({
-            type: 'error',
-            message: `❌ Wrong: "${payload.guess}"`,
-          })
-        }
-      } else {
-        // Other player's progress
-        const message = payload.is_correct
-          ? `${payload.username} guessed correctly! ${payload.game_mode === 'cooperative' ? '🤝 Team wins!' : '✅'}`
-          : `${payload.username} guessed: "${payload.guess}" ❌`
-        gameFeed.value.unshift({
-          type: payload.is_correct ? 'success' : 'info',
-          message,
-        })
-      }
-    }
-
-    const handleTrackUnlocked = (payload) => {
-      console.log('Track unlocked:', payload)
-
-      // Update audio volumes for newly unlocked tracks
-      if (payload.player_id === props.playerId && audioElements.value) {
-        console.log('Updating volumes for unlocked tracks:', payload.unlocked_tracks)
-        payload.unlocked_tracks.forEach((track) => {
-          const audio = audioElements.value[track]
-          if (audio) {
-            const effectiveVolume = volumes.value[track]
-            audio.volume = effectiveVolume
-            console.log(`Set ${track} volume to ${effectiveVolume}`)
-
-            // If audio is already playing, ensure it continues with new volume
-            if (isPlaying.value && audio.paused) {
-              audio.play().catch((err) => console.error(`Error playing ${track}:`, err))
-            }
-          }
-        })
-
-        // Show notification
-        const newTracks = payload.unlocked_tracks.filter(
-          (t) => !currentPlayer.value?.unlocked_tracks?.includes(t),
-        )
-        if (newTracks.length > 0) {
-          gameFeed.value.unshift({
-            type: 'info',
-            message: `🔓 Unlocked: ${newTracks.join(', ')}`,
-          })
-        }
-      }
-    }
-
-    const handleFinalStand = (payload) => {
-      console.log('Final stand triggered:', payload)
-      gameFeed.value.unshift({
-        type: 'warning',
-        message: `⏱️ ${payload.first_solver_username} solved it! Final stand - ${payload.countdown_seconds} seconds!`,
-      })
-    }
-
-    const handleGameFinished = (payload) => {
-      console.log('Game finished:', payload)
-      stopGameTimer()
-      gameFeed.value.unshift({
-        type: 'success',
-        message: `🏆 Game over! Winner: ${payload.winner_username}`,
-      })
-    }
-
-    const handleGameWon = (payload) => {
-      console.log('Game won:', payload)
-      stopGameTimer()
-      gameFeed.value.unshift({
-        type: 'success',
-        message: `🏆 ${payload.winner_username} won the game!`,
-      })
-    }
-
-    const handlePlayerLeft = (payload) => {
-      console.log('Player left:', payload)
-      gameFeed.value.unshift({
-        type: 'info',
-        message: `${payload.username} left the game`,
-      })
-    }
-
-    const handleTrackMuted = (payload) => {
-      // In cooperative mode, sync volumes for ALL players (including self)
-      // In competitive mode, only sync from other players
-      if (props.room.game_mode === 'cooperative') {
-        volumes.value[payload.track] = payload.volume
-        // Update audio volume
-        if (audioElements.value[payload.track]) {
-          audioElements.value[payload.track].volume = payload.volume
-        }
-      } else if (payload.player_id !== props.playerId) {
-        // Competitive mode: only sync from other players
-        volumes.value[payload.track] = payload.volume
-      }
-    }
-
-    const handleNextSong = (payload) => {
-      console.log('Next song:', payload)
-
-      // Stop current audio
-      stopPlayback()
-
-      // Reset timer for new song
-      gameTime.value = 0
-
-      // Update room data with new song information (includes player scores)
-      if (payload.room) {
-        Object.assign(props.room, payload.room)
-      }
-
-      // Reset local player state for new song (but preserve cumulative score)
-      if (currentPlayer.value) {
-        currentPlayer.value.information_level = 1
-        currentPlayer.value.unlocked_tracks = ['drums']
-        currentPlayer.value.solved = false
-        currentPlayer.value.guesses_count = 0
-        currentPlayer.value.song_score = 0 // Reset song score, not total score
-      }
-
-      // Clear guess history for new song
-      guessHistory.value = []
-
-      // Show transition message
-      gameFeed.value.unshift({
-        type: 'info',
-        message: `📻 Next song (${payload.song_index + 1}/${payload.total_songs})`,
-      })
-
-      // Update audio sources with new stems
-      if (payload.stems && audioElements.value) {
-        const stemData = payload.stems
-        tracks.forEach((track) => {
-          const audio = audioElements.value[track]
-          if (audio && stemData[track]) {
-            audio.src = stemData[track]
-            audio.load()
-          }
-        })
-      }
-
-      // Clear guess input
-      currentGuess.value = ''
-    }
-
-    const handleRoundFinished = (payload) => {
-      console.log('Round finished:', payload)
-
-      // Stop timers and audio
-      stopGameTimer()
-      stopPlayback()
-
-      // Update room state with final data
-      if (payload.room) {
-        Object.assign(props.room, payload.room)
-      }
-
-      if (payload.players && Array.isArray(payload.players)) {
-        // Replace players array reactively for Vue
-        props.room.players.splice(0, props.room.players.length, ...payload.players)
-      }
-
-      // Ensure finished state is reflected even if payload room missed it
-      props.room.status = 'finished'
-
-      gameFeed.value.unshift({
-        type: 'success',
-        message: `🏆 Round Complete! Check the leaderboard!`,
-      })
-    }
-
-    // Setup
-    onMounted(async () => {
-      // Initialize SongMatcher with song list from store
-      await songStore.fetchTitles()
-      songMatcher.value = new SongMatcher(songStore.songTitles)
-
-      // SYNC FIX: If already playing on mount (refresh), start timer immediately
-      if (props.room.status === 'playing') {
-        startGameTimer()
-      }
-
-      // Register event listeners
-      multiplayerService.on('GAME_STARTED', handleGameStarted)
-      multiplayerService.on('PLAYER_PROGRESS', handlePlayerProgress)
-      multiplayerService.on('TRACK_UNLOCKED', handleTrackUnlocked)
-      multiplayerService.on('NEXT_SONG', handleNextSong)
-      multiplayerService.on('ROUND_FINISHED', handleRoundFinished)
-      multiplayerService.on('PLAYER_LEFT', handlePlayerLeft)
-      multiplayerService.on('TRACK_MUTED', handleTrackMuted)
-    })
-
-    // Watch for song store updates
-    watch(
-      () => songStore.songTitles,
-      (newTitles) => {
-        if (songMatcher.value && newTitles.length > 0) {
-          songMatcher.value.updateSongList(newTitles)
-        }
-      },
-      { deep: true },
-    )
-
-    // SYNC FIX: Watch room updates for drift correction
-    watch(
-      () => props.room.time_elapsed,
-      (newVal) => {
-        if (newVal !== undefined && Math.abs(gameTime.value - newVal) > 2) {
-          console.log('Syncing timer drift:', gameTime.value, '->', newVal)
-          gameTime.value = Math.floor(newVal)
-        }
-      },
-    )
-
-    // Watch for unlocked tracks changes and update audio volumes
-    watch(
-      () => unlockedTracks.value,
-      (newUnlockedTracks) => {
-        if (audioElements.value && isPlaying.value) {
-          tracks.forEach((track) => {
-            const audio = audioElements.value[track]
-            if (audio) {
-              const isUnlocked = newUnlockedTracks.includes(track)
-              const effectiveVolume = isUnlocked ? volumes.value[track] : 0
-              audio.volume = effectiveVolume
-              console.log(`Updated ${track} volume: ${effectiveVolume} (unlocked: ${isUnlocked})`)
-            }
-          })
-        }
-      },
-      { deep: true },
-    )
-
-    // Cleanup
-    onUnmounted(() => {
-      stopGameTimer()
-      if (durationTimer.value) {
-        clearTimeout(durationTimer.value)
-      }
-    })
-
-    // Watch for game status changes
-    watch(
-      () => props.room.status,
-      (newStatus, oldStatus) => {
-        if (newStatus === 'playing' && oldStatus === 'waiting') {
-          startGameTimer()
-        } else if (newStatus === 'finished') {
-          stopGameTimer()
-        }
-      },
-    )
-
-    return {
-      currentGuess,
-      guessHistory,
-      gameFeed,
-      isPlaying,
-      gameTime,
-      tracks,
-      volumes,
-      isHost,
-      sortedPlayers,
-      playerHasSolved,
-      currentPlayer,
-      unlockedTracks,
-      suggestedSongs,
-      statusClass,
-      statusText,
-      formattedTime,
-      getGuessingPlaceholder,
-      copyRoomCode,
-      startGame,
-      togglePlay,
-      stopPlayback,
-      updateVolume,
-      toggleMute,
-      submitGuess,
-      submitGuessFromSearch,
-      handleEnterKey,
-      getWinnerName,
-      currentProgression,
-      canMakeGuess,
-    }
-  },
+  })
+  playbackTimeout.value = setTimeout(() => stopPlayback(), stage.duration * 1000)
 }
-</script>
 
+const stopPlayback = () => {
+  isPlaying.value = false
+  if (playbackTimeout.value) clearTimeout(playbackTimeout.value)
+  tracks.forEach(t => { if (audioElements.value[t]) { audioElements.value[t].pause(); audioElements.value[t].currentTime = 0; } })
+}
+
+const handleVolumeChange = (track) => { if (props.room.game_mode === 'cooperative') multiplayerService.muteTrack(track, volumes.value[track]); }
+const submitGuessFromSearch = (song) => { multiplayerService.submitGuess(song.title, 180 - timeRemaining.value); currentGuess.value = ''; }
+const handleEnterKey = () => suggestedSongs.value.length ? submitGuessFromSearch(suggestedSongs.value[0]) : (currentGuess.value.trim() && submitGuessFromSearch({ title: currentGuess.value }))
+const getGuessingPlaceholder = () => timeRemaining.value <= 0 ? "Time's up!" : "Search song or artist..."
+const copyRoomCode = () => { navigator.clipboard.writeText(props.room.code); alert('Copied!'); }
+
+const onGameStarted = (payload) => {
+  tracks.forEach(t => audioElements.value[t] = new Audio(payload.stems[t]))
+  props.room.status = 'playing'; timeRemaining.value = 180
+  gameTimer.value = setInterval(() => { if (timeRemaining.value > 0) timeRemaining.value-- }, 1000)
+}
+
+const onPlayerProgress = (p) => {
+  // 1. Update the local data for the player in the leaderboard
+  const target = props.room.players.find(player => player.player_id === p.player_id)
+  if (target) Object.assign(target, p)
+  
+  // 2. Cooperative mode sync (unchanged)
+  if (p.game_mode === 'cooperative') {
+    props.room.shared_guesses_count = p.shared_guesses_count
+    props.room.shared_information_level = p.shared_information_level
+    props.room.shared_unlocked_tracks = p.shared_unlocked_tracks
+    props.room.shared_guess_history = p.shared_guess_history
+    props.room.team_score = p.team_score
+  }
+
+  // 3. Personal History Update
+  if (p.player_id === props.playerId) {
+    guessHistory.value.push({ text: p.guess, correct: p.is_correct })
+  }
+
+  // 4. IMPROVED FEED MESSAGE
+  const message = p.is_correct 
+    ? ` ${p.username} solved it correctly!` 
+    : ` ${p.username} guessed "${p.guess}" (Wrong Guess)`
+
+  gameFeed.value.unshift({
+    type: p.is_correct ? 'success' : 'error', // Using 'error' for red color
+    message: message
+  })
+}
+
+watch(() => songStore.songTitles, (newList) => {
+  if (newList.length > 0) songMatcher.value = new SongMatcher([...newList])
+}, { immediate: true })
+
+onMounted(async () => {
+  await songStore.fetchTitles()
+  multiplayerService.on('GAME_STARTED', onGameStarted)
+  multiplayerService.on('PLAYER_PROGRESS', onPlayerProgress)
+  multiplayerService.on('NEXT_SONG', (payload) => {
+    stopPlayback(); Object.assign(props.room, payload.room); timeRemaining.value = 180; guessHistory.value = []
+    tracks.forEach(t => { if (audioElements.value[t]) audioElements.value[t].src = payload.stems[t] })
+  })
+  multiplayerService.on('ROUND_FINISHED', () => { props.room.status = 'finished'; clearInterval(gameTimer.value); stopPlayback(); })
+})
+
+onUnmounted(() => { clearInterval(gameTimer.value); stopPlayback(); })
+</script>
 <style scoped>
+/* --- 1. CORE LAYOUT & TYPOGRAPHY --- */
 .multiplayer-room {
+  width: 100%;
   max-width: 1400px;
   margin: 0 auto;
-}
-
-.room-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  padding: 1.5rem 2rem;
-  border-radius: 12px 12px 0 0;
-  margin-bottom: 0;
-}
-
-.header-content h2 {
-  margin: 0 0 0.5rem 0;
-  font-size: 1.8rem;
-}
-
-.room-info {
-  display: flex;
-  gap: 1rem;
-  align-items: center;
-}
-
-.player-count {
-  background: rgba(255, 255, 255, 0.2);
-  padding: 0.25rem 0.75rem;
-  border-radius: 20px;
-  font-size: 0.9rem;
-}
-
-.status-badge {
-  padding: 0.25rem 0.75rem;
-  border-radius: 20px;
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
-.status-waiting {
-  background: #ffd93d;
-  color: #333;
-}
-
-.status-playing {
-  background: #6bcf7f;
-  color: white;
-}
-
-.status-finished {
-  background: #ff6b6b;
-  color: white;
-}
-
-.header-actions {
-  display: flex;
-  gap: 0.75rem;
-}
-
-.btn-copy,
-.btn-leave {
-  padding: 0.5rem 1rem;
-  border: 2px solid white;
-  border-radius: 8px;
-  background: transparent;
-  color: white;
-  cursor: pointer;
-  font-weight: 600;
-  transition: all 0.3s;
-}
-
-.btn-copy:hover {
-  background: white;
-  color: #667eea;
-}
-
-.btn-leave:hover {
-  background: #ff6b6b;
-  border-color: #ff6b6b;
-}
-
-.room-content {
-  display: grid;
-  grid-template-columns: 300px 1fr;
-  gap: 1.5rem;
-  background: #f5f7fa;
-  padding: 1.5rem;
-  border-radius: 0 0 12px 12px;
-  min-height: 600px;
-}
-
-/* Players Panel */
-.players-panel {
-  background: white;
-  border-radius: 12px;
-  padding: 1.5rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
-
-.players-panel h3 {
-  margin-top: 0;
-  margin-bottom: 1rem;
-  font-size: 1.2rem;
-  color: #1a1a2e;
-}
-
-.players-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.player-card {
-  display: flex;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  background: #f8f9fa;
-  border-radius: 8px;
-  border-left: 4px solid #e0e0e0;
-  transition: all 0.3s;
-}
-
-.player-card.is-you {
-  background: #e3f2fd;
-  border-left-color: #2196f3;
-}
-
-.player-card.is-winner {
-  background: #fff9c4;
-  border-left-color: #ffd700;
-}
-
-.player-card.has-solved {
-  background: #e8f5e9;
-  border-left-color: #4caf50;
-}
-
-.player-rank {
-  font-size: 1.2rem;
-  font-weight: 700;
-  color: #666;
-  min-width: 24px;
-}
-
-.player-info {
-  flex: 1;
-}
-
-.player-name {
-  font-weight: 600;
-  margin-bottom: 0.25rem;
-  color: #1a1a2e;
-}
-
-.host-badge,
-.you-badge {
-  font-size: 0.8rem;
-  margin-left: 0.25rem;
-}
-
-.you-badge {
-  color: #2196f3;
-  font-weight: 600;
-}
-
-.player-stats {
-  font-size: 0.85rem;
-  color: #666;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
-/* Game Panel */
-.game-panel {
-  background: white;
-  border-radius: 12px;
-  padding: 2rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
-
-.waiting-screen,
-.game-screen,
-.finished-screen {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-}
-
-.waiting-content {
-  text-align: center;
-  max-width: 500px;
-}
-
-.waiting-content h3 {
-  font-size: 2rem;
-  margin-bottom: 1rem;
-  color: #1a1a2e;
-}
-
-.waiting-content strong {
-  color: #667eea;
-  font-size: 1.5rem;
-}
-
-.host-controls {
-  margin-top: 2rem;
-}
-
-.info-text {
-  color: #666;
-  margin-bottom: 1rem;
-}
-
-.btn-start,
-.btn-new-game {
-  padding: 1rem 2rem;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  border: none;
-  border-radius: 8px;
   font-size: 1.1rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s;
+  padding-bottom: 40px;
 }
 
-.btn-start:hover:not(:disabled),
-.btn-new-game:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
-}
-
-.btn-secondary {
-  padding: 0.9rem 1.6rem;
-  background: #f4f6fb;
-  color: #1a1a2e;
-  border: 1px solid #d6dcf5;
-  border-radius: 8px;
-  font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.btn-secondary:hover {
-  background: #e9edfb;
-  transform: translateY(-1px);
-}
-
-.finished-actions {
-  display: flex;
-  gap: 0.75rem;
-  margin-top: 1rem;
-  flex-wrap: wrap;
-}
-
-.btn-start:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-/* Game Screen */
-.game-screen {
-  width: 100%;
-  align-items: stretch;
-}
-
-.game-header {
+/* --- 2. ROOM HEADER (TOP BOX) --- */
+.room-header-large {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 2rem;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 30px 40px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
 }
 
-.game-header h3 {
+.room-code-display {
+  font-size: 4rem; /* Giant Room Code */
+  font-weight: 950;
   margin: 0;
-  font-size: 1.5rem;
-  color: #1a1a2e;
+  line-height: 1;
+  letter-spacing: -2px;
+  color: var(--accent);
 }
 
-.song-progress {
+.header-badges {
+  display: flex;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.badge-lg {
+  padding: 10px 18px;
   font-size: 1.1rem;
-  font-weight: 600;
-  color: #667eea;
-  background: #f0f4ff;
-  padding: 0.5rem 1rem;
-  border-radius: 20px;
+  font-weight: 800;
 }
 
-.timer {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: #667eea;
-  transition: all 0.3s ease;
-}
-
-.timer-warning {
-  color: #ff9800;
-  animation: pulse-warning 1s ease-in-out infinite;
-}
-
-.timer-critical {
-  color: #f44336;
-  animation: pulse-critical 0.5s ease-in-out infinite;
-}
-
-@keyframes pulse-warning {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(1.05);
-    opacity: 0.9;
-  }
-}
-
-@keyframes pulse-critical {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(1.1);
-    opacity: 0.8;
-  }
-}
-
-.audio-controls {
-  background: #f8f9fa;
-  padding: 1.5rem;
-  border-radius: 8px;
-  margin-bottom: 1.5rem;
-}
-
-.btn-play {
-  width: 100%;
-  padding: 1rem;
-  background: #667eea;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-size: 1.1rem;
-  font-weight: 600;
-  cursor: pointer;
-  margin-bottom: 1rem;
-  transition: all 0.3s;
-}
-
-.btn-play:hover {
-  background: #5568d3;
-  transform: translateY(-2px);
-}
-
-.track-controls {
+/* --- 3. MAIN CENTERED GRID --- */
+.main-layout-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1rem;
+  grid-template-columns: 420px 1fr; /* Wider leaderboard */
+  gap: 30px;
+  align-items: stretch; /* Keep heights equal */
+  margin-top: 30px;
 }
 
-.track-control {
+/* Ensure the game card doesn't hide the search dropdown */
+.game-card {
+  overflow: visible !important; 
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  transition: opacity 0.3s;
 }
 
-.track-control.track-locked {
-  opacity: 0.4;
+/* --- 4. LEADERBOARD --- */
+.section-title {
+  font-size: 2rem;
+  font-weight: 950;
+  margin-bottom: 25px;
 }
 
-.track-control.track-locked label {
-  color: #999;
-}
-
-.track-control label {
-  font-weight: 600;
-  color: #333;
-  text-transform: capitalize;
+.player-row-large {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 20px;
+  padding: 24px;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: var(--r-md);
+  margin-bottom: 15px;
+  border: 1px solid rgba(255,255,255,0.05);
 }
 
-.lock-icon {
-  font-size: 0.9em;
-  opacity: 0.7;
+.player-row-large.is-you {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.1);
+  box-shadow: 0 0 20px rgba(56, 189, 248, 0.1);
 }
 
-.track-control input[type='range'] {
+.p-rank { font-size: 2rem; font-weight: 950; color: var(--muted); width: 40px; }
+.p-name { font-size: 1.4rem; font-weight: 900; }
+.p-meta { font-size: 1.1rem; color: var(--muted); margin-top: 4px; }
+.p-status { font-size: 1.5rem; margin-left: auto; }
+
+/* --- 5. GAME ENGINE TYPOGRAPHY --- */
+.timer-display-giant {
+  font-size: 4.5rem; /* Massive Timer */
+  font-weight: 950;
+  font-family: 'Courier New', monospace;
+  color: var(--text);
+  line-height: 1;
+}
+/* Update/Add these in your CSS section */
+.feed-item-large.success { 
+  border-left-color: var(--success); 
+  color: var(--success); 
+}
+
+.feed-item-large.error { 
+  border-left-color: var(--danger); 
+  color: var(--danger); 
+  background: rgba(251, 113, 133, 0.05); /* Very subtle red background */
+}
+
+/* Ensure history badges look like buttons/pills */
+.history-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.badge.border-danger {
+  border: 1px solid var(--danger) !important;
+  color: var(--danger) !important;
+}
+
+.badge.border-success {
+  border: 1px solid var(--success) !important;
+  color: var(--success) !important;
+}
+
+.timer-display-giant.critical { 
+  color: var(--danger); 
+  text-shadow: 0 0 30px rgba(251, 113, 133, 0.6); 
+}
+
+.btn-giant {
+  font-size: 1.8rem;
+  padding: 30px;
+  font-weight: 950;
+  border-radius: var(--r-lg);
+  box-shadow: 0 10px 40px rgba(124, 108, 255, 0.3);
+}
+
+.mixer-grid-large {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 30px;
+}
+
+.stem-box {
+  background: rgba(0, 0, 0, 0.3);
+  padding: 25px;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(255,255,255,0.05);
+}
+
+.stem-box.locked { opacity: 0.15; filter: grayscale(1); }
+
+.stem-label-large {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 900;
+  text-transform: uppercase;
+  font-size: 1.1rem;
+  margin-bottom: 20px;
+  letter-spacing: 2px;
+}
+
+.giant-slider {
   width: 100%;
-}
-
-.track-control input[type='range']:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-mute {
-  padding: 0.5rem;
-  background: #e0e0e0;
-  border: none;
-  border-radius: 4px;
+  height: 14px;
   cursor: pointer;
-  transition: all 0.3s;
 }
 
-.btn-mute:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-mute.muted {
-  background: #ff6b6b;
-  color: white;
-}
-
-.guess-section {
-  margin-bottom: 1.5rem;
-  position: relative;
-}
-
-.search-wrapper {
+/* --- 6. GIANT INPUT & FUZZY SEARCH --- */
+.guess-area-large {
   position: relative;
   width: 100%;
 }
 
-.guess-input {
+.giant-input {
+  height: 90px;
+  font-size: 2.2rem; /* Massive input text */
+  font-weight: 800;
+  padding: 0 40px;
+  text-align: center;
+  border-width: 4px;
+  border-color: var(--border);
+  background: rgba(0,0,0,0.4);
   width: 100%;
-  padding: 0.75rem 1rem;
-  border: 2px solid #e0e0e0;
-  border-radius: 8px;
-  font-size: 1rem;
-  box-sizing: border-box;
 }
 
-.guess-input:focus {
-  outline: none;
-  border-color: #667eea;
+.giant-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 30px rgba(34, 211, 238, 0.2);
 }
 
-.guess-input:disabled {
-  background: #f5f5f5;
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.guess-counter {
-  margin-top: 0.5rem;
-  font-size: 0.9rem;
-  color: #666;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.out-of-guesses {
-  color: #ff6b6b;
-  font-weight: 600;
-  animation: pulse 1s infinite;
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
-}
-
-/* Fuzzy Search Suggestions Dropdown */
-.suggestions {
+.giant-suggestions {
   position: absolute;
-  top: 100%;
+  top: 100%; /* Drops down below input */
   left: 0;
   right: 0;
-  background: white;
-  border: 2px solid #667eea;
-  border-top: none;
-  border-radius: 0 0 8px 8px;
+  background: #0b102e; /* Deep space dark */
+  border: 3px solid var(--accent);
+  border-radius: var(--r-md);
+  z-index: 99999; /* ABOVE EVERYTHING */
+  margin-top: 12px;
   list-style: none;
   padding: 0;
-  margin: 0;
-  max-height: 300px;
+  max-height: 400px;
   overflow-y: auto;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  z-index: 1000;
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.9);
 }
 
-.suggestions li {
-  padding: 0.75rem 1rem;
+.giant-suggestions li {
+  padding: 25px 40px;
+  font-size: 1.6rem; /* Huge readable results */
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   cursor: pointer;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  transition: background 0.2s;
-  border-bottom: 1px solid #f0f0f0;
-}
-
-.suggestions li:last-child {
-  border-bottom: none;
-}
-
-.suggestions li:hover {
-  background: #f8f9fa;
-}
-
-.suggestion-info {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  text-align: left;
 }
 
-.suggestion-title {
-  font-weight: 600;
-  color: #1a1a2e;
-  font-size: 0.95rem;
+.giant-suggestions li:hover {
+  background: var(--accent);
+  color: #000;
 }
 
-.suggestion-artist {
-  font-size: 0.85rem;
-  color: #666;
-}
+.s-title { font-weight: 950; }
+.s-artist { font-size: 1.1rem; opacity: 0.8; }
 
-.suggestion-arrow {
-  color: #667eea;
-  font-size: 1.2rem;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-
-.suggestions li:hover .suggestion-arrow {
-  opacity: 1;
-}
-
-/* Slide-up animation for suggestions */
-.slide-up-enter-active,
-.slide-up-leave-active {
-  transition: all 0.3s ease;
-}
-
-.slide-up-enter-from {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-.slide-up-leave-to {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-.btn-guess {
-  padding: 0.75rem 1.5rem;
-  background: #6bcf7f;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s;
-}
-
-.btn-guess:hover:not(:disabled) {
-  background: #5ab66f;
-  transform: translateY(-2px);
-}
-
-.btn-guess:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.guess-history {
-  margin-bottom: 1.5rem;
-}
-
-.guess-history h4 {
-  margin-bottom: 0.5rem;
-  color: #666;
-}
-
-.history-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.history-item {
-  padding: 0.5rem 1rem;
-  background: #ffe0e0;
-  color: #d32f2f;
-  border-radius: 20px;
-  font-size: 0.9rem;
-}
-
-.history-item.correct {
-  background: #e8f5e9;
-  color: #2e7d32;
-}
-
-.game-feed {
-  max-height: 200px;
-  overflow-y: auto;
-  padding: 1rem;
-  background: #f8f9fa;
-  border-radius: 8px;
-}
-
-.feed-item {
-  padding: 0.5rem;
-  margin-bottom: 0.5rem;
-  border-left: 3px solid #e0e0e0;
-  padding-left: 0.75rem;
-}
-
-.feed-item.success {
-  border-left-color: #4caf50;
-  color: #2e7d32;
-}
-
-.feed-item.error {
-  border-left-color: #f44336;
-  color: #c62828;
-}
-
-.feed-item.info {
-  border-left-color: #2196f3;
-  color: #1565c0;
-}
-
-/* Finished Screen */
-.winner-announcement {
-  text-align: center;
-  margin-bottom: 2rem;
-}
-
-.winner-announcement h2 {
+.status-msg {
   font-size: 2.5rem;
-  margin-bottom: 1rem;
-  color: #1a1a2e;
-}
-
-.winner-info h3 {
-  font-size: 1.8rem;
-  color: #ffd700;
-}
-
-.final-standings {
-  width: 100%;
-  max-width: 500px;
-  margin-bottom: 2rem;
-}
-
-.final-standings h3 {
+  font-weight: 950;
   text-align: center;
-  margin-bottom: 1rem;
-  color: #1a1a2e;
+  padding: 30px;
 }
 
-.standings-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+.success-glow { 
+  color: var(--success); 
+  text-shadow: 0 0 30px rgba(74, 222, 128, 0.5); 
 }
 
-.standing-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1rem;
-  background: #f8f9fa;
-  border-radius: 8px;
+/* --- 7. FOOTER ACTIVITY --- */
+.activity-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 25px;
 }
 
-.standing-item .rank {
+.footer-box {
+  background: rgba(0, 0, 0, 0.2);
+  padding: 25px;
+  border-radius: var(--r-md);
+  min-height: 180px;
+}
+
+.feed-item-large {
   font-size: 1.2rem;
-  font-weight: 700;
-  color: #666;
-  min-width: 30px;
+  margin-bottom: 12px;
+  padding-left: 15px;
+  border-left: 4px solid var(--accent);
 }
 
-.standing-item .name {
-  flex: 1;
-  font-weight: 600;
-  color: #1a1a2e;
-}
+/* --- 8. ANIMATIONS & UTILS --- */
+.giant-text { font-size: 4rem; font-weight: 950; line-height: 1.1; }
 
-.standing-item .score {
-  font-weight: 700;
-  color: #667eea;
-}
+.animate-pulse { animation: pulse 2s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
 
-/* Cooperative Mode Styles */
-.coop-banner {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  padding: 1rem;
-  border-radius: 8px;
-  margin-bottom: 1rem;
-}
-
-.coop-info {
-  display: flex;
-  justify-content: space-around;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-
-.coop-stat {
-  font-weight: 600;
-  font-size: 0.95rem;
-  padding: 0.5rem 1rem;
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 20px;
-}
-
-.coop-results {
-  text-align: center;
-  margin: 2rem 0;
-}
-
-.coop-results h3 {
-  color: #667eea;
-  margin-bottom: 1rem;
-}
-
-.team-score-display {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  padding: 2rem;
-  border-radius: 12px;
-  margin: 1rem 0;
-}
-
-.team-final-score {
-  font-size: 2rem;
-  font-weight: 700;
-  margin-bottom: 0.5rem;
-}
-
-.team-message {
-  font-size: 1.2rem;
-  font-weight: 500;
-}
-
-@media (max-width: 1024px) {
-  .room-content {
-    grid-template-columns: 1fr;
-  }
-
-  .track-controls {
-    grid-template-columns: 1fr;
-  }
-  
-  .coop-info {
-    flex-direction: column;
-    align-items: center;
-  }
+@media (max-width: 1200px) {
+  .main-layout-grid { grid-template-columns: 1fr; }
+  .room-header-large { flex-direction: column; text-align: center; gap: 25px; }
+  .timer-display-giant { font-size: 3rem; }
 }
 </style>

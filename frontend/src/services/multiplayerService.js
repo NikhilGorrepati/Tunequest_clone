@@ -41,7 +41,7 @@ class MultiplayerService {
 
       const wsUrl = `${wsBase}/ws/multiplayer/${playerId}`
 
-      console.log('🔌 Connecting to WebSocket:', wsUrl)
+      console.log('Connecting to WebSocket:', wsUrl)
 
       try {
         this.ws = new WebSocket(wsUrl)
@@ -49,7 +49,7 @@ class MultiplayerService {
         // Add connection timeout
         const connectionTimeout = setTimeout(() => {
           if (this.ws.readyState !== WebSocket.OPEN) {
-            console.error('❌ WebSocket connection timeout')
+            console.error(' WebSocket connection timeout')
             this.ws.close()
             reject(new Error('WebSocket connection timeout'))
           }
@@ -57,7 +57,7 @@ class MultiplayerService {
 
         this.ws.onopen = () => {
           clearTimeout(connectionTimeout)
-          console.log('✅ WebSocket connected')
+          console.log('WebSocket connected')
           this.reconnectAttempts = 0
           resolve()
         }
@@ -72,12 +72,12 @@ class MultiplayerService {
         }
 
         this.ws.onerror = (error) => {
-          console.error('❌ WebSocket error:', error)
+          console.error(' WebSocket error:', error)
           reject(error)
         }
 
         this.ws.onclose = () => {
-          console.log('🔌 WebSocket disconnected')
+          console.log(' WebSocket disconnected')
           this.attemptReconnect()
         }
       } catch (error) {
@@ -102,7 +102,7 @@ class MultiplayerService {
       this.reconnectAttempts++
       const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts - 1), 10000)
 
-      console.log(`🔄 Reconnecting attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts} in ${delay}ms`)
+      console.log(` Reconnecting attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts} in ${delay}ms`)
 
       this.reconnectTimeout = setTimeout(() => {
         this.connect(this.playerId).catch((error) => {
@@ -110,7 +110,7 @@ class MultiplayerService {
         })
       }, delay)
     } else {
-      console.error('❌ Max reconnection attempts reached')
+      console.error(' Max reconnection attempts reached')
       this.emit('CONNECTION_LOST', { message: 'Connection lost' })
     }
   }
