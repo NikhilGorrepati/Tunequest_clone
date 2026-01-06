@@ -225,7 +225,12 @@
             </div>
           </div>
 
-          <button v-if="isHost" class="btn-new-game" @click="$emit('leave')">Start New Game</button>
+          <div class="finished-actions">
+            <button v-if="isHost" class="btn-new-game" @click="$emit('leave')">
+              Start New Game
+            </button>
+            <button class="btn-secondary" @click="$emit('leave')">Return to Multiplayer</button>
+          </div>
         </div>
       </div>
     </div>
@@ -535,9 +540,9 @@ export default {
       } else {
         gameTime.value = 0
       }
-      
+
       stopGameTimer()
-      
+
       gameTimer.value = setInterval(() => {
         gameTime.value++
       }, 1000)
@@ -740,13 +745,27 @@ export default {
     const handleRoundFinished = (payload) => {
       console.log('Round finished:', payload)
 
+      // Stop timers and audio
+      stopGameTimer()
+      stopPlayback()
+
+      // Update room state with final data
+      if (payload.room) {
+        Object.assign(props.room, payload.room)
+      }
+
+      if (payload.players && Array.isArray(payload.players)) {
+        // Replace players array reactively for Vue
+        props.room.players.splice(0, props.room.players.length, ...payload.players)
+      }
+
+      // Ensure finished state is reflected even if payload room missed it
+      props.room.status = 'finished'
+
       gameFeed.value.unshift({
         type: 'success',
         message: `🏆 Round Complete! Check the leaderboard!`,
       })
-
-      // Show final leaderboard
-      // The room status will be "finished" so the finished UI will show
     }
 
     // Setup
@@ -754,7 +773,7 @@ export default {
       // Initialize SongMatcher with song list from store
       await songStore.fetchTitles()
       songMatcher.value = new SongMatcher(songStore.songTitles)
-      
+
       // SYNC FIX: If already playing on mount (refresh), start timer immediately
       if (props.room.status === 'playing') {
         startGameTimer()
@@ -780,16 +799,16 @@ export default {
       },
       { deep: true },
     )
-    
+
     // SYNC FIX: Watch room updates for drift correction
     watch(
-        () => props.room.time_elapsed, 
-        (newVal) => {
-            if (newVal !== undefined && Math.abs(gameTime.value - newVal) > 2) {
-                console.log("Syncing timer drift:", gameTime.value, "->", newVal)
-                gameTime.value = Math.floor(newVal)
-            }
+      () => props.room.time_elapsed,
+      (newVal) => {
+        if (newVal !== undefined && Math.abs(gameTime.value - newVal) > 2) {
+          console.log('Syncing timer drift:', gameTime.value, '->', newVal)
+          gameTime.value = Math.floor(newVal)
         }
+      },
     )
 
     // Watch for unlocked tracks changes and update audio volumes
@@ -1101,6 +1120,30 @@ export default {
 .btn-new-game:hover {
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+}
+
+.btn-secondary {
+  padding: 0.9rem 1.6rem;
+  background: #f4f6fb;
+  color: #1a1a2e;
+  border: 1px solid #d6dcf5;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-secondary:hover {
+  background: #e9edfb;
+  transform: translateY(-1px);
+}
+
+.finished-actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  flex-wrap: wrap;
 }
 
 .btn-start:disabled {
