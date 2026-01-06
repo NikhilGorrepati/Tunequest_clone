@@ -485,8 +485,6 @@ export default {
         const effectiveVolume = isUnlocked ? parseFloat(value) * volumeMultiplier : 0
         audioElements.value[track].volume = effectiveVolume
       }
-
-      multiplayerService.muteTrack(track, parseFloat(value))
     }
 
     const toggleMute = (track) => {
@@ -499,8 +497,6 @@ export default {
         const effectiveVolume = isUnlocked ? volumes.value[track] * volumeMultiplier : 0
         audioElements.value[track].volume = effectiveVolume
       }
-
-      multiplayerService.muteTrack(track, volumes.value[track])
     }
 
     const submitGuess = (songTitle) => {
