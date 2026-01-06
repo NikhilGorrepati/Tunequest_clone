@@ -81,7 +81,15 @@
             <div class="song-progress">
               Song {{ (room.current_song_index || 0) + 1 }} / {{ room.total_songs || 5 }}
             </div>
-            <div class="timer">⏱️ {{ formattedTime }}</div>
+            <div
+              class="timer"
+              :class="{
+                'timer-warning': 180 - gameTime <= 30,
+                'timer-critical': 180 - gameTime <= 10,
+              }"
+            >
+              ⏱️ {{ formattedTime }}
+            </div>
           </div>
 
           <!-- Audio Player Controls -->
@@ -129,7 +137,7 @@
               <input
                 v-model="currentGuess"
                 type="text"
-                :placeholder="canMakeGuess ? 'Search for song or artist...' : 'Out of guesses!'"
+                :placeholder="getGuessingPlaceholder()"
                 @keyup.enter="handleEnterKey"
                 :disabled="!canMakeGuess"
                 class="guess-input"
@@ -311,6 +319,10 @@ export default {
 
     const canMakeGuess = computed(() => {
       if (!currentPlayer.value) return false
+      // Check if time has run out (3 minutes = 180 seconds)
+      const timeRemaining = 180 - gameTime.value
+      if (timeRemaining <= 0) return false
+
       return (
         !currentPlayer.value.solved &&
         !currentPlayer.value.is_out_of_guesses &&
@@ -340,12 +352,26 @@ export default {
     })
 
     const formattedTime = computed(() => {
-      const minutes = Math.floor(gameTime.value / 60)
-      const seconds = gameTime.value % 60
+      // Count down from 3 minutes (180 seconds)
+      const timeRemaining = Math.max(0, 180 - gameTime.value)
+      const minutes = Math.floor(timeRemaining / 60)
+      const seconds = timeRemaining % 60
       return `${minutes}:${seconds.toString().padStart(2, '0')}`
     })
 
     // Methods
+    const getGuessingPlaceholder = () => {
+      if (!currentPlayer.value) return 'Waiting...'
+
+      const timeRemaining = 180 - gameTime.value
+      if (timeRemaining <= 0) return "⏱️ Time's up!"
+      if (currentPlayer.value.solved) return '✅ You solved it!'
+      if (currentPlayer.value.is_out_of_guesses || currentPlayer.value.guesses_count >= 6) {
+        return '❌ Out of guesses!'
+      }
+      return 'Search for song or artist...'
+    }
+
     const copyRoomCode = () => {
       navigator.clipboard.writeText(props.room.code)
       alert(`Room code ${props.room.code} copied to clipboard!`)
@@ -503,7 +529,15 @@ export default {
 
     // Start game timer
     const startGameTimer = () => {
-      gameTime.value = 0
+      // SYNC FIX: Start timer from server time if available (for refreshes/late joins)
+      if (props.room.time_elapsed) {
+        gameTime.value = Math.floor(props.room.time_elapsed)
+      } else {
+        gameTime.value = 0
+      }
+      
+      stopGameTimer()
+      
       gameTimer.value = setInterval(() => {
         gameTime.value++
       }, 1000)
@@ -720,6 +754,11 @@ export default {
       // Initialize SongMatcher with song list from store
       await songStore.fetchTitles()
       songMatcher.value = new SongMatcher(songStore.songTitles)
+      
+      // SYNC FIX: If already playing on mount (refresh), start timer immediately
+      if (props.room.status === 'playing') {
+        startGameTimer()
+      }
 
       // Register event listeners
       multiplayerService.on('GAME_STARTED', handleGameStarted)
@@ -740,6 +779,17 @@ export default {
         }
       },
       { deep: true },
+    )
+    
+    // SYNC FIX: Watch room updates for drift correction
+    watch(
+        () => props.room.time_elapsed, 
+        (newVal) => {
+            if (newVal !== undefined && Math.abs(gameTime.value - newVal) > 2) {
+                console.log("Syncing timer drift:", gameTime.value, "->", newVal)
+                gameTime.value = Math.floor(newVal)
+            }
+        }
     )
 
     // Watch for unlocked tracks changes and update audio volumes
@@ -798,6 +848,7 @@ export default {
       statusClass,
       statusText,
       formattedTime,
+      getGuessingPlaceholder,
       copyRoomCode,
       startGame,
       togglePlay,
@@ -1089,6 +1140,41 @@ export default {
   font-size: 1.5rem;
   font-weight: 700;
   color: #667eea;
+  transition: all 0.3s ease;
+}
+
+.timer-warning {
+  color: #ff9800;
+  animation: pulse-warning 1s ease-in-out infinite;
+}
+
+.timer-critical {
+  color: #f44336;
+  animation: pulse-critical 0.5s ease-in-out infinite;
+}
+
+@keyframes pulse-warning {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 0.9;
+  }
+}
+
+@keyframes pulse-critical {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 0.8;
+  }
 }
 
 .audio-controls {
