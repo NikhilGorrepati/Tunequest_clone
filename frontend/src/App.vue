@@ -20,10 +20,11 @@ onMounted(() => {
 
         <nav>
           <template v-if="auth.user">
+            <RouterLink to="/multiplayer" class="nav-link">Multiplayer</RouterLink>
             <RouterLink to="/profile" class="welcome-link">
               <span class="welcome">Hi, {{ auth.user.username }}</span>
             </RouterLink>
-            
+
             <button @click="auth.logout()" class="nav-btn">Logout</button>
           </template>
 

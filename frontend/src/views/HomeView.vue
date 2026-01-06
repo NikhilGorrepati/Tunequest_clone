@@ -10,7 +10,7 @@ const isLoading = ref(true)
 
 // Timer State: Stores the timestamp (ms) when the user first clicks play
 const startTime = ref(null)
-const guessHistoryCount = ref(0) 
+const guessHistoryCount = ref(0)
 
 // --- Methods ---
 
@@ -18,7 +18,7 @@ const guessHistoryCount = ref(0)
 const handleStartTimer = () => {
   if (!startTime.value) {
     startTime.value = Date.now()
-    console.log("⏱️ Timer started at:", new Date(startTime.value).toLocaleTimeString())
+    console.log('⏱️ Timer started at:', new Date(startTime.value).toLocaleTimeString())
   }
 }
 
@@ -27,13 +27,13 @@ const fetchSong = async () => {
     isLoading.value = true
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
     const response = await fetch(`${apiUrl}/daily-song`)
-    
-    if (!response.ok) throw new Error("Failed to connect to backend")
-    
+
+    if (!response.ok) throw new Error('Failed to connect to backend')
+
     dailySong.value = await response.json()
   } catch (err) {
     console.error(err)
-    error.value = "Could not load the daily song. Ensure the backend is running."
+    error.value = 'Could not load the daily song. Ensure the backend is running.'
   } finally {
     isLoading.value = false
   }
@@ -55,7 +55,7 @@ onMounted(() => {
       <div class="error">{{ error }}</div>
       <button @click="fetchSong" class="retry-btn">Retry Connection</button>
     </div>
-    
+
     <!-- Loading State -->
     <div v-else-if="isLoading" class="loading">
       <div class="spinner"></div>
@@ -68,28 +68,80 @@ onMounted(() => {
         1. THE AUDIO PLAYER 
         Added @started listener: catches the first 'Play' click to begin the timer 
       -->
-      <StemPlayer 
+      <StemPlayer
         :song="dailySong"
         :currentGuessCount="guessHistoryCount"
         @started="handleStartTimer"
       />
-      
+
       <!-- 
         2. THE GAME CONTROLS 
         Added :startTime prop: allows controls to calculate 'Time Taken' on submission 
       -->
-      <GameControls 
-        :correctSongId="dailySong._id || dailySong.id" 
+      <GameControls
+        :correctSongId="dailySong._id || dailySong.id"
         :correctTitle="dailySong.title"
         :startTime="startTime"
-        @guess-made="(count) => guessHistoryCount = count"
-        @game-over="onGameOver" 
+        @guess-made="(count) => (guessHistoryCount = count)"
+        @game-over="onGameOver"
       />
     </div>
   </main>
 </template>
 
 <style scoped>
+. cta-multiplayer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  background: linear-gradient(135deg, #41b883 0%, #647eff 100%);
+  color: #0b1b2b;
+  padding: 1rem 1.25rem;
+  border-radius: 12px;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+}
+
+.cta-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.95rem;
+}
+
+.cta-btn {
+  background: #0b1b2b;
+  color: #fff;
+  padding: 0.65rem 1rem;
+  border-radius: 10px;
+  text-decoration: none;
+  font-weight: 700;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    opacity 0.15s ease;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.15);
+  align-self: flex-start;
+}
+
+.cta-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 18px rgba(0, 0, 0, 0.2);
+  opacity: 0.95;
+}
+
+@media (min-width: 720px) {
+  .cta-multiplayer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .cta-btn {
+    align-self: center;
+  }
+}
 /* (Your existing styles remain exactly the same) */
 main {
   display: flex;
@@ -109,7 +161,9 @@ main {
   align-items: center;
 }
 
-.error-container { text-align: center; }
+.error-container {
+  text-align: center;
+}
 .error {
   color: #ff6b6b;
   font-weight: bold;
@@ -135,7 +189,10 @@ main {
   border-color: #777;
 }
 
-.loading { text-align: center; color: var(--color-text); }
+.loading {
+  text-align: center;
+  color: var(--color-text);
+}
 .spinner {
   border: 4px solid rgba(255, 255, 255, 0.1);
   width: 40px;
@@ -147,7 +204,11 @@ main {
 }
 
 @keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 </style>

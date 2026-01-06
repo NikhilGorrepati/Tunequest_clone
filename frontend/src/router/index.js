@@ -16,4 +16,15 @@ const router = createRouter({
   ],
 })
 
+// Simple auth guard: require login for multiplayer
+router.beforeEach((to, from, next) => {
+  if (to.name === 'multiplayer') {
+    const token = localStorage.getItem('access_token')
+    if (!token) {
+      return next({ name: 'login', query: { redirect: to.fullPath } })
+    }
+  }
+  next()
+})
+
 export default router
