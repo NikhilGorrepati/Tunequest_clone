@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Depends, status
+from fastapi import FastAPI, HTTPException, Depends, status, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from contextlib import asynccontextmanager
@@ -6,9 +6,12 @@ from dotenv import load_dotenv
 from app.db import init_db
 from app.models import Song, User, GameStats, UserRegister
 from app.auth import get_password_hash, verify_password, create_access_token, get_current_user
+from app.multiplayer import manager
 from datetime import datetime, timedelta
 from typing import List
 from pydantic import BaseModel
+import json
+import asyncio
 
 load_dotenv()
 
@@ -20,10 +23,90 @@ class GameStatsRequest(BaseModel):
     time_taken: float
     score: int
 
+# --- Background Task for Multiplayer ---
+async def check_game_timeouts():
+    """Background task that checks for song timeouts every second"""
+    print("🕐 Starting game timeout checker...")
+    while True:
+        try:
+            await asyncio.sleep(1)  # Check every second
+            
+            # Use list() to avoid runtime error if dict changes size during iteration
+            for room_code, room in list(manager.rooms.items()):
+                if room.status == "playing" and room.song_start_time:
+                    
+                    if room.is_song_complete():
+                        # Calculate elapsed BEFORE advancing (for logging)
+                        elapsed = (datetime.utcnow() - room.song_start_time).total_seconds()
+                        print(f"🎵 Song complete for room {room_code} (elapsed: {elapsed:.1f}s)")
+                        
+                        # Advance to next song (This resets the timer in the room)
+                        has_more_songs = room.advance_to_next_song()
+                        
+                        if not has_more_songs:
+                            print(f"🏁 Round finished for room {room_code}")
+                            final_players = [p.to_dict() for p in room.players.values()]
+                            final_players.sort(key=lambda x: x["score"], reverse=True)
+                            
+                            # Wrap in payload object to match frontend expectations
+                            await manager.broadcast_to_room(
+                                {
+                                    "type": "ROUND_FINISHED", 
+                                    "payload": {
+                                        "leaderboard": final_players,
+                                        "round_scores": room.round_scores
+                                    }
+                                },
+                                room_code
+                            )
+                            room.status = "finished"
+                        else:
+                            # Get new song details
+                            next_song = room.current_song
+                            print(f"➡️ Moving to song {room.current_song_index + 1} in room {room_code}")
+
+                            try:
+                                song_obj = await Song.get(next_song["song_id"])
+                                stems = {}
+                                if song_obj and song_obj.stems:
+                                    stems = {
+                                        "vocals": song_obj.stems.vocals,
+                                        "drums": song_obj.stems.drums,
+                                        "bass": song_obj.stems.bass,
+                                        "other": song_obj.stems.other,
+                                    }
+
+                                # Broadcast payload nested correctly
+                                await manager.broadcast_to_room(
+                                    {
+                                        "type": "NEXT_SONG",
+                                        "payload": {
+                                            "song_index": room.current_song_index,
+                                            "total_songs": len(room.songs),
+                                            "stems": stems,
+                                            "room": room.to_dict(),
+                                            "song_id": next_song["song_id"]
+                                        }
+                                    },
+                                    room_code,
+                                )
+                            except Exception as e:
+                                print(f"❌ Error fetching next song: {e}")
+        except Exception as e:
+            print(f"❌ Error in timeout checker: {e}")
+            import traceback
+            traceback.print_exc()
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    timeout_task = asyncio.create_task(check_game_timeouts())
     yield
+    timeout_task.cancel()
+    try:
+        await timeout_task
+    except asyncio.CancelledError:
+        pass
 
 app = FastAPI(lifespan=lifespan)
 
@@ -36,7 +119,7 @@ app.add_middleware(
 # --- AUTH ROUTES ---
 
 @app.post("/auth/register")
-async def register(reg_data: UserRegister): # Use the new Register model
+async def register(reg_data: UserRegister):
     if await User.find_one(User.username == reg_data.username):
         raise HTTPException(status_code=400, detail="Username already taken")
     if await User.find_one(User.email == reg_data.email):
@@ -45,7 +128,7 @@ async def register(reg_data: UserRegister): # Use the new Register model
     new_user = User(
         username=reg_data.username,
         email=reg_data.email,
-        hashed_password=get_password_hash(reg_data.password) # Clear transformation
+        hashed_password=get_password_hash(reg_data.password)
     )
     await new_user.insert()
     return {"message": "User created successfully"}
@@ -74,10 +157,16 @@ async def read_users_me(current_user: User = Depends(get_current_user)):
 
 @app.get("/daily-song")
 async def get_daily_song():
-    song = await Song.find_one()
-    if not song:
+    import random
+    songs = await Song.find_all().to_list()
+    if not songs:
         return {"error": "No songs in database"}
-    return song
+    
+    today = datetime.utcnow().date()
+    seed = int(today.strftime("%Y%m%d"))
+    random.seed(seed)
+    daily_song = random.choice(songs)
+    return daily_song
 
 @app.get("/songs/titles")
 async def get_song_titles():
@@ -86,12 +175,10 @@ async def get_song_titles():
 
 @app.post("/game/submit")
 async def submit_game_stats(stats: GameStatsRequest, current_user: User = Depends(get_current_user)):
-    # 1. Fetch the actual Song object using the ID
     song = await Song.get(stats.song_id)
     if not song:
         raise HTTPException(status_code=404, detail="Song not found")
 
-    # 2. Create the GameStats document
     new_stat = GameStats(
         user_id=current_user,
         song_id=song,
@@ -101,32 +188,23 @@ async def submit_game_stats(stats: GameStatsRequest, current_user: User = Depend
         score=stats.score,
         date_played=datetime.utcnow()
     )
-    
     await new_stat.insert()
     return {"message": "Stats saved!", "score": new_stat.score}
 
 @app.get("/game/history")
 async def get_user_history(current_user: User = Depends(get_current_user)):
-    # 1. Fetch raw GameStats WITHOUT fetch_links=True (fixes the crash)
     history = await GameStats.find(GameStats.user_id.id == current_user.id).to_list()
-    
-    # 2. Sort in Python (fixes Azure sorting issue)
     history.sort(key=lambda x: x.date_played, reverse=True)
-    
     results = []
     for game in history:
         song_title = "Unknown Song"
-        
-        # 3. Manual Fetch using Beanie's .fetch() method on the Link object
         if game.song_id:
             try:
-                # This fetches the song data on demand
                 fetched_song = await game.song_id.fetch()
                 if fetched_song:
                     song_title = fetched_song.title
             except Exception:
-                pass # Keep "Unknown Song" if fetch fails
-            
+                pass
         results.append({
             "date": game.date_played,
             "song": song_title,
@@ -134,5 +212,160 @@ async def get_user_history(current_user: User = Depends(get_current_user)):
             "solved": game.solved,
             "guesses": len(game.guesses)
         })
-        
     return results
+
+# --- MULTIPLAYER WEBSOCKET ROUTES ---
+
+@app.websocket("/ws/multiplayer/{player_id}")
+async def multiplayer_websocket(websocket: WebSocket, player_id: str):
+    await manager.connect(websocket, player_id)
+    
+    try:
+        while True:
+            data = await websocket.receive_text()
+            message = json.loads(data)
+            
+            msg_type = message.get("type")
+            payload = message.get("payload", {})
+            
+            if msg_type == "CREATE_ROOM":
+                username = payload.get("username")
+                game_mode = payload.get("game_mode", "competitive")  # Default to competitive
+                try:
+                    from app.models import Song
+                    import random
+                    all_songs = await Song.find_all().to_list()
+                    if len(all_songs) < 5:
+                        raise Exception("Not enough songs in database")
+                    selected_songs = random.sample(all_songs, 5)
+                    songs = [
+                        {
+                            "song_id": str(song.id),
+                            "title": song.normalized_title or song.title.lower(),
+                            "artist": song.artist.lower()
+                        }
+                        for song in selected_songs
+                    ]
+                except Exception as e:
+                    print(f"Error fetching songs: {e}")
+                    songs = []
+                
+                if not songs:
+                    await manager.send_personal_message({"type": "ERROR", "payload": {"message": "Failed to create room"}}, player_id)
+                    continue
+                
+                room_code = await manager.create_room(player_id, username, songs, game_mode)
+                room = manager.get_room(room_code)
+                await manager.send_personal_message({"type": "ROOM_CREATED", "payload": room.to_dict()}, player_id)
+                
+            elif msg_type == "JOIN_ROOM":
+                username = payload.get("username")
+                room_code = payload.get("room_code")
+                
+                success = await manager.join_room(player_id, username, room_code)
+                
+                if success:
+                    room = manager.get_room(room_code)
+                    await manager.broadcast_to_room({
+                        "type": "PLAYER_JOINED",
+                        "payload": {
+                            "player_id": player_id,
+                            "username": username,
+                            "room": room.to_dict()
+                        }
+                    }, room_code)
+                else:
+                    await manager.send_personal_message({"type": "ERROR", "payload": {"message": "Failed to join room"}}, player_id)
+                    
+            elif msg_type == "LEAVE_ROOM":
+                room = manager.get_player_room(player_id)
+                if room:
+                    username = room.players[player_id].username
+                    room_code = room.code
+                    manager.disconnect(player_id)
+                    await manager.broadcast_to_room({
+                        "type": "PLAYER_LEFT",
+                        "payload": {
+                            "player_id": player_id,
+                            "username": username,
+                            "room": room.to_dict() if room_code in manager.rooms else None
+                        }
+                    }, room_code)
+                    
+            elif msg_type == "START_GAME":
+                success = await manager.start_game(player_id)
+                if success:
+                    room = manager.get_player_room(player_id)
+                    try:
+                        from app.models import Song
+                        from beanie import PydanticObjectId
+                        song = await Song.get(PydanticObjectId(room.song_id))
+                        stems = {
+                            "vocals": song.stems.vocals,
+                            "drums": song.stems.drums,
+                            "bass": song.stems.bass,
+                            "other": song.stems.other
+                        }
+                        song_info = {"title": song.title, "artist": song.artist}
+                    except Exception as e:
+                        print(f"Error fetching stems: {e}")
+                        stems = {}
+                        song_info = {}
+                    
+                    await manager.broadcast_to_room({
+                        "type": "GAME_STARTED",
+                        "payload": {
+                            "song_id": room.song_id,
+                            "start_time": room.song_start_time.isoformat() if room.song_start_time else None,
+                            "stems": stems,
+                            "song_info": song_info
+                        }
+                    }, room.code)
+                else:
+                    await manager.send_personal_message({"type": "ERROR", "payload": {"message": "Cannot start game"}}, player_id)
+                    
+            elif msg_type == "GUESS_SUBMIT":
+                guess = payload.get("guess")
+                time_taken = payload.get("time_taken")
+                room = manager.get_player_room(player_id)
+                if room and guess:
+                    result = await manager.submit_guess(player_id, guess, time_taken)
+                    if result:
+                        is_correct, player_data, room_data, result_type, song_complete = result
+                        await manager.broadcast_to_room({
+                            "type": "PLAYER_PROGRESS",
+                            "payload": {
+                                "player_id": player_id,
+                                "username": player_data["username"],
+                                "guess": guess,
+                                "is_correct": is_correct,
+                                "information_level": player_data["information_level"],
+                                "unlocked_tracks": player_data["unlocked_tracks"],
+                                "guesses_count": player_data["guesses_count"],
+                                "score": player_data["score"],
+                                "time_taken": player_data["time_taken"],
+                                "solved": player_data["solved"],
+                                "song_score": player_data["song_score"]
+                            }
+                        }, room.code)
+                        
+                        # Background task handles song_complete to avoid race conditions
+                        
+            elif msg_type == "MUTE_TRACK":
+                track = payload.get("track")
+                volume = payload.get("volume")
+                await manager.mute_track(player_id, track, volume)
+                
+            elif msg_type == "UPDATE_STATE":
+                room = manager.get_player_room(player_id)
+                if room:
+                    await manager.broadcast_to_room({"type": "UPDATE_STATE", "payload": room.to_dict()}, room.code)
+                    
+    except WebSocketDisconnect:
+        manager.disconnect(player_id)
+        room = manager.get_player_room(player_id)
+        if room:
+            await manager.broadcast_to_room({
+                "type": "PLAYER_DISCONNECTED",
+                "payload": {"player_id": player_id, "room": room.to_dict()}
+            }, room.code)
