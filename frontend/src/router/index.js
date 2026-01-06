@@ -14,6 +14,12 @@ const router = createRouter({
     { path: '/login', name: 'login', component: LoginView, meta: { guestOnly: true } },
     { path: '/register', name: 'register', component: RegisterView, meta: { guestOnly: true } },
     { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true } },
+    { 
+      path: '/multiplayer', 
+      name: 'multiplayer', 
+      component: MultiplayerView, 
+      meta: { requiresAuth: true } 
+    },
   ],
 })
 

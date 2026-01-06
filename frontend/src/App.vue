@@ -6,6 +6,7 @@ import { onMounted } from 'vue'
 const auth = useAuthStore()
 
 onMounted(() => {
+  // Restore session on page load/refresh
   auth.fetchUser()
 })
 </script>
@@ -14,152 +15,146 @@ onMounted(() => {
   <div class="app-shell">
     <header class="app-header">
       <div class="nav-wrapper">
+        <!-- Logo / Home Link -->
         <RouterLink to="/" class="logo-link">
           <h1 class="brand">TuneQuest</h1>
         </RouterLink>
 
+        <!-- Navigation Links -->
         <nav class="nav">
+          <!-- Auth State: Logged In -->
           <template v-if="auth.user">
             <RouterLink to="/multiplayer" class="nav-link">Multiplayer</RouterLink>
+            
             <RouterLink to="/profile" class="welcome-link">
               <span class="welcome">Hi, {{ auth.user.username }}</span>
             </RouterLink>
 
-            <!-- ADD class: btn btn-ghost -->
-            <button @click="auth.logout()" class="btn btn-ghost">Logout</button>
-
+            <button @click="auth.logout()" class="btn btn-ghost btn-sm">
+              Logout
+            </button>
           </template>
 
+          <!-- Auth State: Guest -->
           <template v-else>
             <RouterLink to="/login" class="nav-link">Login</RouterLink>
-
-            <!-- ADD class: btn btn-primary -->
-            <RouterLink to="/register" class="btn btn-primary">Sign Up</RouterLink>
+            <RouterLink to="/register" class="btn btn-primary btn-sm">
+              Sign Up
+            </RouterLink>
           </template>
         </nav>
       </div>
     </header>
 
+    <!-- Main Content Area -->
     <RouterView />
   </div>
 </template>
 
 <style scoped>
-header {
+.app-header {
   width: 100%;
-  padding: 1rem 0;
+  padding: 1.2rem 0;
   border-bottom: 1px solid var(--border);
-  margin-bottom: 1.5rem;
+  background: rgba(11, 16, 46, 0.4); /* Subtle transparent space blue */
+  backdrop-filter: blur(12px);
+  position: sticky;
+  top: 0;
+  z-index: 1000;
 }
 
-/* Full-width row: title left, auth links right */
 .nav-wrapper {
-  width: 100%;
   max-width: var(--container);
   margin: 0 auto;
   padding: 0 24px;
-
   display: flex;
   align-items: center;
-  justify-content: space-between; /* ✅ pushes ends apart */
+  justify-content: space-between;
   gap: 16px;
 }
 
 .logo-link {
   text-decoration: none;
-  display: inline-flex;
-  align-items: center;
 }
 
-/* Bigger title + left aligned */
 .brand {
   margin: 0;
-  font-weight: 900;
-  letter-spacing: 0.3px;
-  font-size: 2rem; /* ✅ bigger */
-  color: var(--sky-300);
+  font-weight: 950;
+  letter-spacing: -0.5px;
+  font-size: 1.8rem;
+  background: linear-gradient(135deg, var(--text), var(--accent));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  transition: filter 0.3s ease;
 }
 
-/* Right side nav */
+.logo-link:hover .brand {
+  filter: brightness(1.2);
+}
+
 nav {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 20px;
 }
 
-/* links */
 .nav-link {
   color: var(--muted);
   text-decoration: none;
-  font-weight: 700;
-  font-size: 1rem;
-}
-
-.nav-link:hover {
-  color: var(--sky-300);
-}
-
-/* buttons */
-.nav-btn {
-  padding: 10px 14px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--border);
-  background: rgba(214, 222, 230, 0.06);
-  color: var(--text);
-  cursor: pointer;
   font-weight: 800;
-  font-size: 1rem;
+  font-size: 0.95rem;
+  transition: color 0.2s ease;
 }
 
-.nav-btn.primary {
-  border: none;
-  background: linear-gradient(135deg, var(--sky-300), var(--steel-600));
-  color: #071521;
+.nav-link:hover, .nav-link.router-link-active {
+  color: var(--accent);
 }
 
-.nav-btn:hover {
-  filter: brightness(1.05);
-}
-
-/* welcome */
 .welcome-link {
   text-decoration: none;
-  display: inline-flex;
-  align-items: center;
 }
 
 .welcome {
-  color: var(--muted);
-  font-size: 1rem;
-  font-weight: 700;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 800;
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: var(--r-md);
+  transition: background 0.2s;
 }
 
 .welcome-link:hover .welcome {
-  color: var(--sky-300);
+  background: rgba(56, 189, 248, 0.15);
+  color: var(--accent);
 }
 
-/* ✅ Mobile responsive header */
+/* Specific small button sizing for header */
+.btn-sm {
+  padding: 8px 16px;
+  font-size: 0.85rem;
+}
+
+/* Mobile responsive header */
 @media (max-width: 620px) {
   .nav-wrapper {
     padding: 0 16px;
   }
 
   .brand {
-    font-size: 1.5rem;
+    font-size: 1.4rem;
   }
 
   nav {
-    gap: 8px;
+    gap: 12px;
   }
 
   .nav-link {
-    display: none; /* hides plain "Login" link on tiny screens */
+    font-size: 0.85rem;
   }
 
-  .nav-btn {
-    padding: 9px 12px;
-    font-size: 0.95rem;
+  .welcome {
+    display: none; /* Hide greeting on very small screens to save space */
   }
 }
-
 </style>
