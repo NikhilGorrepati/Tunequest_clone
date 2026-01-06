@@ -332,21 +332,36 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                     result = await manager.submit_guess(player_id, guess, time_taken)
                     if result:
                         is_correct, player_data, room_data, result_type, song_complete = result
+                        
+                        # Build payload with player data
+                        progress_payload = {
+                            "player_id": player_id,
+                            "username": player_data["username"],
+                            "guess": guess,
+                            "is_correct": is_correct,
+                            "information_level": player_data["information_level"],
+                            "unlocked_tracks": player_data["unlocked_tracks"],
+                            "guesses_count": player_data["guesses_count"],
+                            "score": player_data["score"],
+                            "time_taken": player_data["time_taken"],
+                            "solved": player_data["solved"],
+                            "song_score": player_data["song_score"]
+                        }
+                        
+                        # Add cooperative-specific shared state
+                        if room.game_mode == "cooperative":
+                            progress_payload.update({
+                                "shared_guesses_count": room_data.get("shared_guesses_count", 0),
+                                "shared_information_level": room_data.get("shared_information_level", 1),
+                                "shared_unlocked_tracks": room_data.get("shared_unlocked_tracks", ["drums"]),
+                                "shared_guess_history": room_data.get("shared_guess_history", []),
+                                "team_score": room_data.get("team_score", 0),
+                                "game_mode": "cooperative"
+                            })
+                        
                         await manager.broadcast_to_room({
                             "type": "PLAYER_PROGRESS",
-                            "payload": {
-                                "player_id": player_id,
-                                "username": player_data["username"],
-                                "guess": guess,
-                                "is_correct": is_correct,
-                                "information_level": player_data["information_level"],
-                                "unlocked_tracks": player_data["unlocked_tracks"],
-                                "guesses_count": player_data["guesses_count"],
-                                "score": player_data["score"],
-                                "time_taken": player_data["time_taken"],
-                                "solved": player_data["solved"],
-                                "song_score": player_data["song_score"]
-                            }
+                            "payload": progress_payload
                         }, room.code)
                         
                         # Background task handles song_complete to avoid race conditions

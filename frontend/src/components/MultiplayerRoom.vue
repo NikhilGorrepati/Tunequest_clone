@@ -646,6 +646,26 @@ export default {
     const handlePlayerProgress = (payload) => {
       console.log('Player progress:', payload)
 
+      // Update shared state for cooperative mode
+      if (payload.game_mode === 'cooperative') {
+        // Update room's shared cooperative state
+        if (payload.shared_guesses_count !== undefined) {
+          props.room.shared_guesses_count = payload.shared_guesses_count
+        }
+        if (payload.shared_information_level !== undefined) {
+          props.room.shared_information_level = payload.shared_information_level
+        }
+        if (payload.shared_unlocked_tracks !== undefined) {
+          props.room.shared_unlocked_tracks = payload.shared_unlocked_tracks
+        }
+        if (payload.shared_guess_history !== undefined) {
+          props.room.shared_guess_history = payload.shared_guess_history
+        }
+        if (payload.team_score !== undefined) {
+          props.room.team_score = payload.team_score
+        }
+      }
+
       // Update guess history for current player
       if (payload.player_id === props.playerId) {
         guessHistory.value.push({
@@ -657,7 +677,9 @@ export default {
         if (payload.is_correct) {
           gameFeed.value.unshift({
             type: 'success',
-            message: `✅ Correct! You guessed it!`,
+            message: payload.game_mode === 'cooperative' 
+              ? `✅ Correct! Team wins!` 
+              : `✅ Correct! You guessed it!`,
           })
         } else {
           gameFeed.value.unshift({
@@ -668,7 +690,7 @@ export default {
       } else {
         // Other player's progress
         const message = payload.is_correct
-          ? `${payload.username} guessed correctly! ✅`
+          ? `${payload.username} guessed correctly! ${payload.game_mode === 'cooperative' ? '🤝 Team wins!' : '✅'}`
           : `${payload.username} guessed: "${payload.guess}" ❌`
         gameFeed.value.unshift({
           type: payload.is_correct ? 'success' : 'info',
