@@ -77,7 +77,7 @@
         <!-- Playing State -->
         <div v-else-if="room.status === 'playing'" class="game-screen">
           <div class="game-header">
-            <h3>🎵 Guess the Song!</h3>
+            <h3>🎵 {{ room.game_mode === 'cooperative' ? '🤝 The Band - Work Together!' : 'Guess the Song!' }}</h3>
             <div class="song-progress">
               Song {{ (room.current_song_index || 0) + 1 }} / {{ room.total_songs || 5 }}
             </div>
@@ -89,6 +89,15 @@
               }"
             >
               ⏱️ {{ formattedTime }}
+            </div>
+          </div>
+
+          <!-- Cooperative Mode Info Banner -->
+          <div v-if="room.game_mode === 'cooperative'" class="coop-banner">
+            <div class="coop-info">
+              <span class="coop-stat">🎯 Team Guesses: {{ room.shared_guesses_count || 0 }} / 6</span>
+              <span class="coop-stat">📊 Level: {{ room.shared_information_level || 1 }} / 5</span>
+              <span class="coop-stat">💎 Team Score: {{ room.team_score || 0 }}</span>
             </div>
           </div>
 
@@ -145,10 +154,18 @@
 
               <!-- Guess Counter -->
               <div v-if="currentPlayer" class="guess-counter">
-                {{ currentPlayer.guesses_count }} / 6 guesses
-                <span v-if="currentPlayer.is_out_of_guesses" class="out-of-guesses"
-                  >❌ No more guesses!</span
-                >
+                <template v-if="room.game_mode === 'cooperative'">
+                  🤝 Team: {{ room.shared_guesses_count || 0 }} / 6 guesses
+                  <span v-if="room.shared_guesses_count >= 6" class="out-of-guesses"
+                    >❌ No more team guesses!</span
+                  >
+                </template>
+                <template v-else>
+                  {{ currentPlayer.guesses_count }} / 6 guesses
+                  <span v-if="currentPlayer.is_out_of_guesses" class="out-of-guesses"
+                    >❌ No more guesses!</span
+                  >
+                </template>
               </div>
 
               <!-- Fuzzy Search Suggestions -->
@@ -174,17 +191,31 @@
           </div>
 
           <!-- Guess History -->
-          <div v-if="guessHistory.length > 0" class="guess-history">
-            <h4>Your Guesses:</h4>
+          <div v-if="room.game_mode === 'cooperative' ? (room.shared_guess_history && room.shared_guess_history.length > 0) : (guessHistory.length > 0)" class="guess-history">
+            <h4>{{ room.game_mode === 'cooperative' ? '🤝 Team Guesses:' : 'Your Guesses:' }}</h4>
             <div class="history-list">
-              <div
-                v-for="(guess, index) in guessHistory"
-                :key="index"
-                class="history-item"
-                :class="{ correct: guess.correct }"
-              >
-                {{ guess.text }} {{ guess.correct ? '✅' : '❌' }}
-              </div>
+              <!-- Cooperative: Show all team guesses with player names -->
+              <template v-if="room.game_mode === 'cooperative'">
+                <div
+                  v-for="(guess, index) in room.shared_guess_history"
+                  :key="index"
+                  class="history-item"
+                  :class="{ correct: guess.correct }"
+                >
+                  <strong>{{ guess.username }}:</strong> {{ guess.guess }} {{ guess.correct ? '✅' : '❌' }}
+                </div>
+              </template>
+              <!-- Competitive: Show only your guesses -->
+              <template v-else>
+                <div
+                  v-for="(guess, index) in guessHistory"
+                  :key="index"
+                  class="history-item"
+                  :class="{ correct: guess.correct }"
+                >
+                  {{ guess.text }} {{ guess.correct ? '✅' : '❌' }}
+                </div>
+              </template>
             </div>
           </div>
 
@@ -205,13 +236,24 @@
         <div v-else-if="room.status === 'finished'" class="finished-screen">
           <div class="winner-announcement">
             <h2>🎉 Game Over!</h2>
-            <div v-if="room.winner" class="winner-info">
+            
+            <!-- Cooperative Mode Results -->
+            <div v-if="room.game_mode === 'cooperative'" class="coop-results">
+              <h3>🤝 Team Result</h3>
+              <div class="team-score-display">
+                <p class="team-final-score">Final Team Score: {{ room.team_score || 0 }} points</p>
+                <p class="team-message">{{ room.team_score > 0 ? '✅ Great teamwork!' : '❌ Better luck next time!' }}</p>
+              </div>
+            </div>
+            
+            <!-- Competitive Mode Results -->
+            <div v-else-if="room.winner" class="winner-info">
               <h3>{{ getWinnerName() }} won the game! 🏆</h3>
             </div>
           </div>
 
           <div class="final-standings">
-            <h3>Final Standings:</h3>
+            <h3>{{ room.game_mode === 'cooperative' ? '🤝 Team Members:' : 'Final Standings:' }}</h3>
             <div class="standings-list">
               <div
                 v-for="(player, index) in sortedPlayers"
@@ -314,11 +356,18 @@ export default {
     })
 
     const unlockedTracks = computed(() => {
+      // In cooperative mode, use shared unlocked tracks
+      if (props.room.game_mode === 'cooperative') {
+        return props.room.shared_unlocked_tracks || ['drums']
+      }
       return currentPlayer.value?.unlocked_tracks || ['drums']
     })
 
     const currentProgression = computed(() => {
-      const level = currentPlayer.value?.information_level || 1
+      // In cooperative mode, use shared information level
+      const level = props.room.game_mode === 'cooperative' 
+        ? (props.room.shared_information_level || 1)
+        : (currentPlayer.value?.information_level || 1)
       return progression[Math.min(level - 1, progression.length - 1)]
     })
 
@@ -328,6 +377,13 @@ export default {
       const timeRemaining = 180 - gameTime.value
       if (timeRemaining <= 0) return false
 
+      // Cooperative mode: check shared guesses
+      if (props.room.game_mode === 'cooperative') {
+        const sharedGuesses = props.room.shared_guesses_count || 0
+        return !currentPlayer.value.solved && sharedGuesses < 6
+      }
+
+      // Competitive mode: check individual guesses
       return (
         !currentPlayer.value.solved &&
         !currentPlayer.value.is_out_of_guesses &&
@@ -566,6 +622,11 @@ export default {
         syncAudioPlayback()
       }
 
+      // Initialize volumes from shared state in cooperative mode
+      if (props.room.game_mode === 'cooperative' && props.room.shared_volumes) {
+        volumes.value = { ...props.room.shared_volumes }
+      }
+
       startGameTimer()
       gameFeed.value.unshift({
         type: 'info',
@@ -688,8 +749,16 @@ export default {
     }
 
     const handleTrackMuted = (payload) => {
-      if (payload.player_id !== props.playerId) {
-        // Sync volume changes from other players
+      // In cooperative mode, sync volumes for ALL players (including self)
+      // In competitive mode, only sync from other players
+      if (props.room.game_mode === 'cooperative') {
+        volumes.value[payload.track] = payload.volume
+        // Update audio volume
+        if (audioElements.value[payload.track]) {
+          audioElements.value[payload.track].volume = payload.volume
+        }
+      } else if (payload.player_id !== props.playerId) {
+        // Competitive mode: only sync from other players
         volumes.value[payload.track] = payload.volume
       }
     }
@@ -1586,6 +1655,59 @@ export default {
   color: #667eea;
 }
 
+/* Cooperative Mode Styles */
+.coop-banner {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 1rem;
+  border-radius: 8px;
+  margin-bottom: 1rem;
+}
+
+.coop-info {
+  display: flex;
+  justify-content: space-around;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.coop-stat {
+  font-weight: 600;
+  font-size: 0.95rem;
+  padding: 0.5rem 1rem;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 20px;
+}
+
+.coop-results {
+  text-align: center;
+  margin: 2rem 0;
+}
+
+.coop-results h3 {
+  color: #667eea;
+  margin-bottom: 1rem;
+}
+
+.team-score-display {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 2rem;
+  border-radius: 12px;
+  margin: 1rem 0;
+}
+
+.team-final-score {
+  font-size: 2rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+
+.team-message {
+  font-size: 1.2rem;
+  font-weight: 500;
+}
+
 @media (max-width: 1024px) {
   .room-content {
     grid-template-columns: 1fr;
@@ -1593,6 +1715,11 @@ export default {
 
   .track-controls {
     grid-template-columns: 1fr;
+  }
+  
+  .coop-info {
+    flex-direction: column;
+    align-items: center;
   }
 }
 </style>

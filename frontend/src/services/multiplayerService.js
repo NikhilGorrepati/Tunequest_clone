@@ -130,8 +130,8 @@ class MultiplayerService {
   /**
    * Create a new game room (backend selects 5 random songs)
    */
-  createRoom(username) {
-    this.send('CREATE_ROOM', { username })
+  createRoom(username, gameMode = 'competitive') {
+    this.send('CREATE_ROOM', { username, game_mode: gameMode })
   }
 
   /**

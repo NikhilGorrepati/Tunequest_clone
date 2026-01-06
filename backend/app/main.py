@@ -230,6 +230,7 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
             
             if msg_type == "CREATE_ROOM":
                 username = payload.get("username")
+                game_mode = payload.get("game_mode", "competitive")  # Default to competitive
                 try:
                     from app.models import Song
                     import random
@@ -253,7 +254,7 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                     await manager.send_personal_message({"type": "ERROR", "payload": {"message": "Failed to create room"}}, player_id)
                     continue
                 
-                room_code = await manager.create_room(player_id, username, songs)
+                room_code = await manager.create_room(player_id, username, songs, game_mode)
                 room = manager.get_room(room_code)
                 await manager.send_personal_message({"type": "ROOM_CREATED", "payload": room.to_dict()}, player_id)
                 

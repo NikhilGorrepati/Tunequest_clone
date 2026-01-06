@@ -2,8 +2,8 @@
   <div class="multiplayer-view">
     <!-- Lobby Screen -->
     <div v-if="!currentRoom" class="lobby-container">
-      <h1>🎮 Competitive Multiplayer</h1>
-      <p class="subtitle">Challenge your friends to a music quiz battle!</p>
+      <h1>🎮 Multiplayer</h1>
+      <p class="subtitle">Choose your game mode and challenge your friends!</p>
 
       <div class="lobby-options">
         <!-- Create Room Section -->
@@ -20,6 +20,14 @@
               maxlength="20"
               @keyup.enter="handleCreateRoom"
             />
+          </div>
+
+          <div class="form-group">
+            <label>Game Mode:</label>
+            <select v-model="gameMode" class="mode-selector">
+              <option value="competitive">⚔️ Competitive - Race to guess first!</option>
+              <option value="cooperative">🤝 Cooperative - Work together as "The Band"</option>
+            </select>
           </div>
 
           <button
@@ -109,6 +117,7 @@ export default {
     const playerId = ref(null)
     const connecting = ref(false)
     const error = ref('')
+    const gameMode = ref('competitive') // Default to competitive mode
 
     // Generate unique player ID
     const generatePlayerId = () => {
@@ -149,7 +158,7 @@ export default {
         await multiplayerService.connect(playerId.value)
 
         // Create room (backend will select 5 random songs)
-        multiplayerService.createRoom(username.value)
+        multiplayerService.createRoom(username.value, gameMode.value)
       } catch (err) {
         console.error('Failed to create room:', err)
         error.value = 'Failed to create room. Please try again.'
@@ -289,6 +298,7 @@ export default {
       playerId,
       connecting,
       error,
+      gameMode,
       handleCreateRoom,
       handleJoinRoom,
       handleLeaveRoom,
@@ -383,6 +393,12 @@ export default {
 .form-group select:focus {
   outline: none;
   border-color: #6c63ff;
+}
+
+.mode-selector {
+  background: white;
+  cursor: pointer;
+  font-weight: 500;
 }
 
 .btn {

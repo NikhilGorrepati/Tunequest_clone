@@ -72,7 +72,7 @@ class GameRoom:
     SONGS_PER_ROUND = 5
     SONG_TIME_LIMIT = 180  # 3 minutes per song
     
-    def __init__(self, code: str, host_id: str, songs: List[dict]):
+    def __init__(self, code: str, host_id: str, songs: List[dict], game_mode: str = "competitive"):
         self.code = code
         self.host_id = host_id
         self.songs = songs
@@ -80,8 +80,22 @@ class GameRoom:
         self.song_start_time = None
         self.players: Dict[str, Player] = {}
         self.status = "waiting"
-        self.game_mode = "competitive"
+        self.game_mode = game_mode  # "competitive" or "cooperative"
         self.round_scores = {}
+        
+        # Cooperative mode specific attributes
+        if self.game_mode == "cooperative":
+            self.shared_guesses_count = 0  # Shared guess counter
+            self.shared_information_level = 1  # Shared progression level
+            self.shared_unlocked_tracks = ["drums"]  # Shared unlocked tracks
+            self.shared_guess_history = []  # All guesses by all players
+            self.team_score = 0  # Single team score
+            self.shared_volumes = {  # Global mixer state
+                "vocals": 1.0,
+                "drums": 1.0,
+                "bass": 1.0,
+                "other": 1.0
+            }
     
     @property
     def current_song(self) -> dict:
@@ -148,7 +162,17 @@ class GameRoom:
         if not self.players:
             return True
 
-        # 3. Check if ALL players are either solved or out of guesses
+        # 3. Cooperative mode: team wins if ANY player solves it
+        if self.game_mode == "cooperative":
+            for player in self.players.values():
+                if player.solved:
+                    return True
+            # Check if shared guesses are exhausted
+            if self.shared_guesses_count >= Player.MAX_GUESSES:
+                return True
+            return False
+        
+        # 4. Competitive mode: check if ALL players are either solved or out of guesses
         for player in self.players.values():
             if not player.solved and not player.is_out_of_guesses():
                 return False
@@ -161,10 +185,30 @@ class GameRoom:
         print(f"DEBUG: Advancing room {self.code} from song {self.current_song_index}")
         
         # Save current song scores
-        for player_id, player in self.players.items():
-            if player_id not in self.round_scores:
-                self.round_scores[player_id] = []
-            self.round_scores[player_id].append(player.song_score)
+        if self.game_mode == "cooperative":
+            # For cooperative, save team score
+            if "team" not in self.round_scores:
+                self.round_scores["team"] = []
+            # Calculate team score based on shared state
+            if any(p.solved for p in self.players.values()):
+                # Team succeeded
+                elapsed = (datetime.utcnow() - self.song_start_time).total_seconds()
+                team_song_score = self.calculate_score(
+                    self.shared_guesses_count,
+                    elapsed,
+                    self.shared_information_level
+                )
+                self.round_scores["team"].append(team_song_score)
+                self.team_score += team_song_score
+            else:
+                # Team failed
+                self.round_scores["team"].append(0)
+        else:
+            # Competitive mode
+            for player_id, player in self.players.items():
+                if player_id not in self.round_scores:
+                    self.round_scores[player_id] = []
+                self.round_scores[player_id].append(player.song_score)
         
         # Check if more songs remain
         if self.current_song_index >= self.SONGS_PER_ROUND - 1:
@@ -177,14 +221,31 @@ class GameRoom:
         print(f"DEBUG: Timer reset for room {self.code}. New start time: {self.song_start_time}")
         
         # Reset player states for new song
-        for player in self.players.values():
-            player.song_score = 0
-            player.guesses_count = 0
-            player.solved = False
-            player.time_taken = 0.0
-            player.information_level = 1
-            player.unlocked_tracks = ["drums"]
-            player.guess_history = []
+        if self.game_mode == "cooperative":
+            # Reset shared state
+            self.shared_guesses_count = 0
+            self.shared_information_level = 1
+            self.shared_unlocked_tracks = ["drums"]
+            self.shared_guess_history = []
+            # Reset all players
+            for player in self.players.values():
+                player.song_score = 0
+                player.guesses_count = 0
+                player.solved = False
+                player.time_taken = 0.0
+                player.information_level = 1
+                player.unlocked_tracks = ["drums"]
+                player.guess_history = []
+        else:
+            # Competitive mode
+            for player in self.players.values():
+                player.song_score = 0
+                player.guesses_count = 0
+                player.solved = False
+                player.time_taken = 0.0
+                player.information_level = 1
+                player.unlocked_tracks = ["drums"]
+                player.guess_history = []
         
         return True
     
@@ -206,8 +267,8 @@ class GameRoom:
         time_elapsed = 0
         if self.status == "playing" and self.song_start_time:
             time_elapsed = (datetime.utcnow() - self.song_start_time).total_seconds()
-            
-        return {
+        
+        base_dict = {
             "code": self.code,
             "host_id": self.host_id,
             "song_id": self.song_id,
@@ -217,8 +278,22 @@ class GameRoom:
             "current_song_index": self.current_song_index,
             "total_songs": self.SONGS_PER_ROUND,
             "round_scores": self.round_scores,
-            "time_elapsed": time_elapsed  # Add elapsed time for client sync
+            "time_elapsed": time_elapsed,
+            "game_mode": self.game_mode
         }
+        
+        # Add cooperative-specific state
+        if self.game_mode == "cooperative":
+            base_dict.update({
+                "shared_guesses_count": self.shared_guesses_count,
+                "shared_information_level": self.shared_information_level,
+                "shared_unlocked_tracks": self.shared_unlocked_tracks,
+                "shared_guess_history": self.shared_guess_history,
+                "team_score": self.team_score,
+                "shared_volumes": self.shared_volumes
+            })
+            
+        return base_dict
 
 
 class ConnectionManager:
@@ -269,9 +344,9 @@ class ConnectionManager:
                     except Exception as e:
                         print(f"Error broadcasting to {player_id}: {e}")
     
-    async def create_room(self, player_id: str, username: str, songs: List[dict]) -> str:
+    async def create_room(self, player_id: str, username: str, songs: List[dict], game_mode: str = "competitive") -> str:
         room_code = self.generate_room_code()
-        room = GameRoom(room_code, player_id, songs)
+        room = GameRoom(room_code, player_id, songs, game_mode)
         
         websocket = self.active_connections[player_id]
         player = Player(websocket, player_id, username)
@@ -342,6 +417,78 @@ class ConnectionManager:
         if player.solved or room.status == "finished":
             return None
         
+        # Cooperative mode logic
+        if room.game_mode == "cooperative":
+            # Check if team has guesses left
+            if room.shared_guesses_count >= Player.MAX_GUESSES:
+                song_complete = room.is_song_complete()
+                return (False, player.to_dict(), room.to_dict(), "no_guesses_left", song_complete)
+            
+            # Validate guess
+            is_correct = room.validate_guess(guess)
+            
+            # Add to shared history with player's name
+            room.shared_guess_history.append({
+                "player_id": player_id,
+                "username": player.username,
+                "guess": guess,
+                "correct": is_correct,
+                "time": time_taken
+            })
+            
+            # Increment shared guess counter
+            room.shared_guesses_count += 1
+            
+            if is_correct:
+                # Team wins! Mark this player as the one who solved it
+                player.solved = True
+                player.time_taken = time_taken
+                
+                # Calculate team score
+                team_song_score = room.calculate_score(
+                    room.shared_guesses_count,
+                    time_taken,
+                    room.shared_information_level
+                )
+                
+                # Update all players with the team score
+                for p in room.players.values():
+                    p.solved = True
+                    p.song_score = team_song_score
+                    p.score += team_song_score
+                
+                song_complete = room.is_song_complete()
+                return (True, player.to_dict(), room.to_dict(), "correct", song_complete)
+            else:
+                # Wrong guess - unlock next level for everyone
+                if room.shared_guesses_count >= Player.MAX_GUESSES:
+                    # Team failed
+                    song_complete = room.is_song_complete()
+                    return (False, player.to_dict(), room.to_dict(), "game_over", song_complete)
+                else:
+                    # Unlock next progression level for the team
+                    if room.shared_information_level < 5:
+                        room.shared_information_level += 1
+                    
+                    # Update shared unlocked tracks
+                    track_progression = [
+                        ["drums"],                           # Level 1
+                        ["drums", "bass"],                   # Level 2
+                        ["drums", "bass", "other"],          # Level 3
+                        ["drums", "bass", "other", "vocals"], # Level 4
+                        ["drums", "bass", "other", "vocals"]  # Level 5
+                    ]
+                    room.shared_unlocked_tracks = track_progression[min(room.shared_information_level - 1, 4)]
+                    
+                    # Update all players' information levels
+                    for p in room.players.values():
+                        p.information_level = room.shared_information_level
+                        p.unlocked_tracks = room.shared_unlocked_tracks
+                    
+                    song_complete = room.is_song_complete()
+                    return (False, player.to_dict(), room.to_dict(), "wrong", song_complete)
+        
+        # Competitive mode logic (original)
         if not player.can_guess():
             song_complete = room.is_song_complete()
             return (False, player.to_dict(), room.to_dict(), "no_guesses_left", song_complete)
@@ -385,12 +532,20 @@ class ConnectionManager:
         if player_id not in self.player_to_room:
             return
         room_code = self.player_to_room[player_id]
+        room = self.rooms[room_code]
+        
+        # In cooperative mode, update shared volumes
+        if room.game_mode == "cooperative":
+            room.shared_volumes[track] = volume
+        
+        # Broadcast to all players in the room
         await self.broadcast_to_room({
             "type": "TRACK_MUTED",
             "payload": {
                 "player_id": player_id,
                 "track": track,
-                "volume": volume
+                "volume": volume,
+                "game_mode": room.game_mode
             }
         }, room_code)
     
