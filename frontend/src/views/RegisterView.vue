@@ -3,24 +3,25 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
+
 const username = ref('')
 const email = ref('')
 const password = ref('')
+const confirmPassword = ref('')
 const errorMsg = ref('')
-const isLoading = ref(false)
+const successMsg = ref('')
 
 const handleRegister = async () => {
-  // Basic validation
-  if (!username.value || !email.value || !password.value) {
-    errorMsg.value = 'Please fill in all fields.'
+  errorMsg.value = ''
+  successMsg.value = ''
+
+  if (password.value !== confirmPassword.value) {
+    errorMsg.value = 'Passwords do not match'
     return
   }
 
-  isLoading.value = true
-  errorMsg.value = ''
-
   try {
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
 
     const res = await fetch(`${apiUrl}/auth/register`, {
       method: 'POST',
@@ -28,149 +29,157 @@ const handleRegister = async () => {
       body: JSON.stringify({
         username: username.value,
         email: email.value,
-        password: password.value, // The backend model expects this field name
+        password: password.value,
       }),
     })
 
+    const data = await res.json()
+
     if (!res.ok) {
-      const data = await res.json()
-
-      // Handle validation errors (422)
-      if (res.status === 422 && data.detail) {
-        if (Array.isArray(data.detail)) {
-          // Pydantic validation errors
-          const errors = data.detail.map((err) => err.msg).join(', ')
-          throw new Error(errors)
-        }
+      // ✅ never show [object Object]
+      if (Array.isArray(data?.detail)) {
+        errorMsg.value = data.detail.map((d) => d.msg).join(' | ')
+      } else {
+        errorMsg.value = data?.detail || 'Registration failed'
       }
-
-      throw new Error(data.detail || 'Registration failed')
+      return
     }
 
-    // Success: Redirect to login
-    router.push('/login')
-  } catch (e) {
-    errorMsg.value = e.message
-  } finally {
-    isLoading.value = false
+    successMsg.value = 'Account created! Redirecting to login...'
+    setTimeout(() => router.push('/login'), 1200)
+  } catch (err) {
+    errorMsg.value = 'Network error'
   }
 }
 </script>
 
 <template>
-  <div class="auth-container">
-    <div class="card">
-      <h1>Join TuneQuest</h1>
-
-      <div class="form-group">
-        <label>Username</label>
-        <input v-model="username" type="text" placeholder="e.g. MusicFan99" />
+  <main class="auth-page">
+    <section class="card card-pad auth-card">
+      <div class="title-block">
+        <h1 class="title">Create your account</h1>
+        <p class="subtitle">Join TuneQuest and track your daily wins.</p>
       </div>
 
-      <div class="form-group">
-        <label>Email</label>
-        <input v-model="email" type="email" placeholder="name@example.com" />
+      <div class="form">
+        <input class="input" v-model="username" placeholder="Username" />
+        <input class="input" v-model="email" placeholder="Email" />
+        <input class="input" v-model="password" type="password" placeholder="Password" />
+        <input class="input" v-model="confirmPassword" type="password" placeholder="Confirm password" />
+
+        <button class="btn btn-primary" @click="handleRegister">
+          Sign Up
+        </button>
+
+        <div v-if="errorMsg" class="alert error-msg">
+          {{ errorMsg }}
+        </div>
+
+        <div v-if="successMsg" class="alert success-msg">
+          {{ successMsg }}
+        </div>
       </div>
 
-      <div class="form-group">
-        <label>Password</label>
-        <input v-model="password" type="password" placeholder="••••••••" />
-      </div>
-
-      <button @click="handleRegister" :disabled="isLoading" class="btn-primary">
-        {{ isLoading ? 'Creating...' : 'CREATE ACCOUNT' }}
-      </button>
-
-      <p v-if="errorMsg" class="error">{{ errorMsg }}</p>
-
-      <p class="switch-link">
-        Already have an account? <router-link to="/login">Login here</router-link>
+      <p class="helper">
+        Already have an account?
+        <router-link to="/login" class="link">Login</router-link>
       </p>
-    </div>
-  </div>
+    </section>
+  </main>
 </template>
 
 <style scoped>
-.auth-container {
-  display: flex;
-  justify-content: center;
-  margin-top: 4rem;
+/* ✅ Bigger centered page */
+.auth-page {
+  min-height: calc(100vh - 110px);
+  display: grid;
+  place-items: center;
+  padding: 44px 18px;
 }
-.card {
-  background: #222;
-  padding: 2rem;
-  border-radius: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  width: 100%;
-  max-width: 400px;
+
+/* ✅ Bigger card */
+.auth-card {
+  width: min(640px, 94vw);
+  padding: 34px 30px;
 }
-.form-group {
-  display: flex;
-  flex-direction: column;
-  text-align: left;
+
+/* ✅ Bigger title */
+.title-block {
+  text-align: center;
+  margin-bottom: 18px;
 }
-.form-group label {
-  color: #aaa;
-  font-size: 0.85rem;
-  margin-bottom: 5px;
+
+.title {
+  margin: 0;
+  font-weight: 950;
+  letter-spacing: 0.2px;
+  font-size: 2.05rem;
 }
-input {
-  padding: 12px;
-  border-radius: 6px;
-  border: 1px solid #444;
-  background: #333;
-  color: white;
+
+.subtitle {
+  margin: 10px 0 0 0;
+  color: var(--muted);
+  font-size: 1.05rem;
+}
+
+/* ✅ More spacing + bigger inputs */
+.form {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.input {
+  font-size: 1.08rem;
+  padding: 14px 14px;
+}
+
+/* ✅ Bigger button */
+.btn {
+  font-size: 1.08rem;
+  padding: 13px 16px;
+  margin-top: 6px;
+}
+
+/* Alerts */
+.error-msg {
+  color: var(--danger);
+  border-color: rgba(251, 113, 133, 0.35);
+}
+
+.success-msg {
+  color: var(--success);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.helper {
+  margin: 14px 0 0 0;
+  text-align: center;
+  color: var(--muted);
   font-size: 1rem;
 }
-input:focus {
-  border-color: #41b883;
-  outline: none;
-}
-.btn-primary {
-  background: #41b883;
-  padding: 12px;
-  border: none;
-  font-weight: bold;
-  cursor: pointer;
-  color: #000;
-  border-radius: 6px;
-  font-size: 1rem;
-  margin-top: 10px;
-  transition: background 0.2s;
-}
-.btn-primary:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-}
-.btn-primary:hover:not(:disabled) {
-  background: #3ba575;
-}
-.error {
-  color: #ff6b6b;
-  font-size: 0.9rem;
-  background: rgba(255, 107, 107, 0.1);
-  padding: 10px;
-  border-radius: 4px;
-  text-align: center;
-}
-.switch-link {
-  color: #888;
-  font-size: 0.9rem;
-  text-align: center;
-  margin-top: 10px;
-}
-.switch-link a {
-  color: #41b883;
+
+.link {
+  color: var(--accent);
+  font-weight: 800;
   text-decoration: none;
 }
-.switch-link a:hover {
+.link:hover {
   text-decoration: underline;
 }
-h1 {
-  color: white;
-  text-align: center;
-  margin-bottom: 1rem;
+
+/* ✅ Mobile adjustments */
+@media (max-width: 520px) {
+  .auth-card {
+    padding: 26px 18px;
+  }
+
+  .title {
+    font-size: 1.7rem;
+  }
+
+  .subtitle {
+    font-size: 0.98rem;
+  }
 }
 </style>

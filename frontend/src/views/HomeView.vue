@@ -64,150 +64,120 @@ onMounted(() => {
 
     <!-- Game State -->
     <div v-else-if="dailySong" class="game-container">
-      <!-- 
-        1. THE AUDIO PLAYER 
-        Added @started listener: catches the first 'Play' click to begin the timer 
-      -->
-      <StemPlayer
-        :song="dailySong"
-        :currentGuessCount="guessHistoryCount"
-        @started="handleStartTimer"
-      />
+      <!-- ADD classes here: card card-pad -->
+      <section class="card card-pad">
+        <StemPlayer
+          :song="dailySong"
+          :currentGuessCount="guessHistoryCount"
+          @started="handleStartTimer"
+        />
+      </section>
 
-      <!-- 
-        2. THE GAME CONTROLS 
-        Added :startTime prop: allows controls to calculate 'Time Taken' on submission 
-      -->
-      <GameControls
-        :correctSongId="dailySong._id || dailySong.id"
-        :correctTitle="dailySong.title"
-        :startTime="startTime"
-        @guess-made="(count) => (guessHistoryCount = count)"
-        @game-over="onGameOver"
-      />
+      <!-- ADD classes here: card card-pad -->
+      <section class="card card-pad">
+        <GameControls
+          :correctSongId="dailySong._id || dailySong.id"
+          :correctTitle="dailySong.title"
+          :startTime="startTime"
+          @guess-made="(count) => (guessHistoryCount = count)"
+          @game-over="onGameOver"
+        />
+      </section>
     </div>
   </main>
 </template>
 
 <style scoped>
-. cta-multiplayer {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.75rem;
-  background: linear-gradient(135deg, #41b883 0%, #647eff 100%);
-  color: #0b1b2b;
-  padding: 1rem 1.25rem;
-  border-radius: 12px;
-  margin-bottom: 1.5rem;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
-}
+/* Existing class names kept, just upgraded to space theme */
 
-.cta-text {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.95rem;
-}
-
-.cta-btn {
-  background: #0b1b2b;
-  color: #fff;
-  padding: 0.65rem 1rem;
-  border-radius: 10px;
-  text-decoration: none;
-  font-weight: 700;
-  transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease,
-    opacity 0.15s ease;
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.15);
-  align-self: flex-start;
-}
-
-.cta-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 10px 18px rgba(0, 0, 0, 0.2);
-  opacity: 0.95;
-}
-
-@media (min-width: 720px) {
-  .cta-multiplayer {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .cta-btn {
-    align-self: center;
-  }
-}
-/* (Your existing styles remain exactly the same) */
 main {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
   width: 100%;
   min-height: 80vh;
+  display: grid;
+  place-items: center;
+  padding: 18px 0 40px 0;
 }
 
 .game-container {
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
   width: 100%;
-  max-width: 600px;
-  align-items: center;
+  max-width: 980px;
+  display: grid;
+  gap: 18px;
+}
+
+/* Turns into 2-column on desktop */
+@media (min-width: 920px) {
+  .game-container {
+    grid-template-columns: 1.15fr 0.85fr;
+    align-items: start;
+  }
 }
 
 .error-container {
+  width: min(720px, 92vw);
   text-align: center;
+  border: 1px solid rgba(251, 113, 133, 0.35);
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-soft);
+  padding: 18px;
 }
+
 .error {
-  color: #ff6b6b;
-  font-weight: bold;
-  margin-bottom: 1rem;
-  background: rgba(255, 107, 107, 0.1);
-  padding: 1rem 2rem;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 107, 107, 0.3);
+  color: var(--danger);
+  font-weight: 900;
+  margin-bottom: 14px;
 }
 
 .retry-btn {
-  background: #333;
-  color: white;
-  border: 1px solid #555;
-  padding: 0.5rem 1rem;
-  border-radius: 4px;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
   cursor: pointer;
-  transition: all 0.2s;
+  font-weight: 800;
+  transition: transform 0.06s ease, border-color 0.15s ease, filter 0.15s ease;
 }
 
 .retry-btn:hover {
-  background: #444;
-  border-color: #777;
+  border-color: rgba(255, 255, 255, 0.22);
+  filter: brightness(1.06);
+}
+
+.retry-btn:active {
+  transform: translateY(1px);
 }
 
 .loading {
+  width: min(520px, 92vw);
   text-align: center;
-  color: var(--color-text);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-soft);
+  padding: 22px;
 }
+
+.loading p {
+  margin: 10px 0 0 0;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+/* keep spinner name but theme it */
 .spinner {
-  border: 4px solid rgba(255, 255, 255, 0.1);
-  width: 40px;
-  height: 40px;
+  border: 4px solid rgba(255, 255, 255, 0.12);
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
-  border-left-color: #41b883;
-  animation: spin 1s ease infinite;
-  margin: 0 auto 1rem auto;
+  border-left-color: rgba(34, 211, 238, 0.9);
+  animation: spin 0.9s linear infinite;
+  margin: 0 auto;
 }
 
 @keyframes spin {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
+  to {
     transform: rotate(360deg);
   }
 }
