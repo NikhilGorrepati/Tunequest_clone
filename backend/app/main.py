@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from app.db import init_db
 from app.models import Song, User, GameStats, UserRegister
-from app.auth import get_password_hash, verify_password, create_access_token, get_current_user
+from app.auth import get_password_hash, verify_password, create_access_token, get_current_user, get_current_user_optional
 from app.multiplayer import manager
 from datetime import datetime, timedelta
 from typing import List
@@ -162,7 +162,7 @@ async def read_users_me(current_user: User = Depends(get_current_user)):
 # --- GAME ROUTES ---
 
 @app.get("/daily-song")
-async def get_daily_song():
+async def get_daily_song(current_user: User = Depends(get_current_user_optional)):
     import random
     songs = await Song.find_all().to_list()
     if not songs:
@@ -172,6 +172,29 @@ async def get_daily_song():
     seed = int(today.strftime("%Y%m%d"))
     random.seed(seed)
     daily_song = random.choice(songs)
+    
+    # Check if signed-in user has already played today
+    if current_user:
+        today_start = datetime.combine(today, datetime.min.time())
+        today_end = datetime.combine(today, datetime.max.time())
+        
+        existing_play = await GameStats.find_one(
+            GameStats.user_id.id == current_user.id,
+            GameStats.song_id.id == daily_song.id,
+            GameStats.date_played >= today_start,
+            GameStats.date_played <= today_end
+        )
+        
+        if existing_play:
+            return {
+                "already_played": True,
+                "song_title": daily_song.title,
+                "song_artist": daily_song.artist,
+                "solved": existing_play.solved,
+                "score": existing_play.score,
+                "guesses": len(existing_play.guesses)
+            }
+    
     return daily_song
 
 @app.get("/songs/titles")

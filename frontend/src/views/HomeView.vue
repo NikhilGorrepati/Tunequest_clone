@@ -2,11 +2,15 @@
 import { ref, onMounted, computed } from 'vue'
 import StemPlayer from '../components/StemPlayer.vue'
 import GameControls from '../components/GameControls.vue'
+import { useAuthStore } from '../stores/auth'
 
 // --- State ---
+const auth = useAuthStore()
 const dailySong = ref(null)
 const error = ref(null)
 const isLoading = ref(true)
+const alreadyPlayed = ref(false)
+const playedStats = ref(null)
 
 // Timer State
 const startTime = ref(null)
@@ -32,11 +36,25 @@ const fetchSong = async () => {
   try {
     isLoading.value = true
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
-    const response = await fetch(`${apiUrl}/daily-song`)
+    
+    const headers = {}
+    if (auth.token) {
+      headers['Authorization'] = `Bearer ${auth.token}`
+    }
+    
+    const response = await fetch(`${apiUrl}/daily-song`, { headers })
 
     if (!response.ok) throw new Error('Failed to connect to backend')
 
-    dailySong.value = await response.json()
+    const data = await response.json()
+    
+    // Check if user already played today
+    if (data.already_played) {
+      alreadyPlayed.value = true
+      playedStats.value = data
+    } else {
+      dailySong.value = data
+    }
   } catch (err) {
     console.error(err)
     error.value = 'Could not load the daily song. Ensure the backend is running.'
@@ -66,6 +84,36 @@ onMounted(() => {
     <div v-else-if="error" class="state-container error-border">
       <div class="error-text">{{ error }}</div>
       <button @click="fetchSong" class="btn btn-ghost mt-4">Retry Connection</button>
+    </div>
+
+    <!-- Already Played Today State -->
+    <div v-else-if="alreadyPlayed" class="content-wrapper">
+      <div class="already-played-card">
+        <div class="icon-large">✅</div>
+        <h2 class="already-played-title">You've Already Played Today!</h2>
+        <p class="already-played-subtitle">Come back tomorrow for a new challenge</p>
+        
+        <div class="stats-summary">
+          <div class="stat-item">
+            <div class="stat-label">Song</div>
+            <div class="stat-value">{{ playedStats.song_title }} - {{ playedStats.song_artist }}</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-label">Result</div>
+            <div class="stat-value">{{ playedStats.solved ? '✓ Solved' : '✗ Unsolved' }}</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-label">Score</div>
+            <div class="stat-value">{{ playedStats.score }}</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-label">Guesses</div>
+            <div class="stat-value">{{ playedStats.guesses }}/6</div>
+          </div>
+        </div>
+        
+        <p class="footer-text">New song available every day at midnight</p>
+      </div>
     </div>
 
     <!-- Main Game UI -->
@@ -170,6 +218,73 @@ onMounted(() => {
   color: var(--muted);
   font-size: 0.85rem;
   opacity: 0.6;
+}
+
+/* Already Played State */
+.already-played-card {
+  text-align: center;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 60px 40px;
+  animation: fadeIn 0.5s ease-out;
+}
+
+.icon-large {
+  font-size: 5rem;
+  margin-bottom: 20px;
+}
+
+.already-played-title {
+  font-size: 2.2rem;
+  font-weight: 950;
+  margin: 0 0 10px 0;
+  color: var(--accent);
+}
+
+.already-played-subtitle {
+  font-size: 1.1rem;
+  color: var(--muted);
+  margin: 0 0 40px 0;
+}
+
+.stats-summary {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+  margin-bottom: 40px;
+  max-width: 500px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.stat-item {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.stat-label {
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.stat-value {
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.footer-text {
+  color: var(--muted);
+  font-size: 0.9rem;
+  opacity: 0.7;
+  margin: 0;
 }
 
 /* Loading/Error State Styling */
