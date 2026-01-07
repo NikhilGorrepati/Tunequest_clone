@@ -172,7 +172,8 @@ const filteredDays = computed(() => {
     const matchesFilter =
       activeFilter.value === 'All' ||
       (activeFilter.value === 'Solved' && day.solved === true) ||
-      (activeFilter.value === 'Unsolved' && day.played && day.solved === false)
+      (activeFilter.value === 'Unsolved' && (day.played === false || day.solved === false))
+
 
     return matchesSearch && matchesFilter
   })
