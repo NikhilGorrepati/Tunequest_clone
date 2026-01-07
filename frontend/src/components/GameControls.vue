@@ -22,7 +22,6 @@ const searchQuery = ref('')
 const guesses = ref([])
 const maxGuesses = 6
 const gameStatus = ref('playing') 
-const showSearch = ref(false) 
 const showHint = ref(false) // Toggle for the hint modal
 
 // --- Fuzzy Search Engine ---
@@ -91,7 +90,6 @@ const handleGuess = (song) => {
 
   emit('guess-made', guesses.value.length)
   searchQuery.value = '' 
-  showSearch.value = false 
 
   if (isCorrect) {
     gameStatus.value = 'won'
@@ -148,38 +146,38 @@ const saveStats = async (won) => {
     <div class="attempts-list">
       <div v-for="n in 6" :key="n" 
            class="attempt-slot" 
-           :class="[guesses[n-1] ? guesses[n-1].status : 'empty']">
+           :class="[
+             guesses[n-1] ? guesses[n-1].status : 
+             (n === guesses.length + 1 && gameStatus === 'playing') ? 'active-input' : 
+             'empty'
+           ]">
         
+        <!-- Previous Guess -->
         <div v-if="guesses[n-1]" class="guess-content">
           <span class="g-title">{{ guesses[n-1].title }}</span>
           <span class="g-artist">{{ guesses[n-1].artist }}</span>
           <span class="g-icon">{{ guesses[n-1].status === 'correct' ? '✓' : '✕' }}</span>
         </div>
         
-        <span v-else class="placeholder">Attempt {{ n }}</span>
-      </div>
-    </div>
-
-    <!-- Status Messages -->
-    <Transition name="fade">
-      <div v-if="gameStatus === 'won'" class="result-box win">🎉 Correct! You're a maestro.</div>
-      <div v-else-if="gameStatus === 'lost'" class="result-box lose">💀 Out of tries. It was "{{ correctTitle }}"</div>
-    </Transition>
-
-    <!-- Action Area -->
-    <div class="action-area" v-if="gameStatus === 'playing'">
-      
-      <!-- Fuzzy Search Dropup -->
-      <Transition name="slide-up">
-        <div v-if="showSearch" class="search-overlay">
+        <!-- Active Search Input -->
+        <div v-else-if="n === guesses.length + 1 && gameStatus === 'playing'" class="search-input-wrapper">
           <input 
             v-model="searchQuery" 
             placeholder="Search song or artist..." 
-            class="input giant-search"
+            class="inline-search-input"
             @keyup.enter="handleEnter"
             autofocus
           />
-          <ul v-if="filteredSongs.length" class="suggestions">
+        </div>
+        
+        <!-- Empty Slot -->
+        <span v-else class="placeholder">Attempt {{ n }}</span>
+      </div>
+      
+      <!-- Suggestions Dropdown (appears below active input) -->
+      <Transition name="slide-down">
+        <div v-if="filteredSongs.length && gameStatus === 'playing'" class="suggestions-dropdown">
+          <ul class="suggestions">
             <li v-for="song in filteredSongs" :key="song.id" @click="handleGuess(song)">
               <div class="s-info">
                 <span class="s-title">{{ song.title }}</span>
@@ -190,12 +188,16 @@ const saveStats = async (won) => {
           </ul>
         </div>
       </Transition>
-      
-      <button class="btn btn-primary make-guess-btn" @click="showSearch = !showSearch">
-        {{ showSearch ? 'Cancel' : 'Make a Guess' }}
-      </button>
-      
-      <!-- HINT TRIGGER -->
+    </div>
+
+    <!-- Status Messages -->
+    <Transition name="fade">
+      <div v-if="gameStatus === 'won'" class="result-box win">🎉 Correct! You're a maestro.</div>
+      <div v-else-if="gameStatus === 'lost'" class="result-box lose">💀 Out of tries. It was "{{ correctTitle }}"</div>
+    </Transition>
+
+    <!-- Hint Trigger -->
+    <div class="hint-trigger-area" v-if="gameStatus === 'playing'">
       <button class="hint-link" @click="showHint = true">
         <span class="icon">❔</span> Need a hint?
       </button>
@@ -278,6 +280,12 @@ const saveStats = async (won) => {
   background: rgba(0, 0, 0, 0.1);
 }
 
+.attempt-slot.active-input {
+  border: 2px solid var(--accent);
+  background: rgba(124, 108, 255, 0.05);
+  padding: 0;
+}
+
 .attempt-slot.correct {
   background: var(--success);
   color: #0b102e;
@@ -306,23 +314,37 @@ const saveStats = async (won) => {
   letter-spacing: 1px;
 }
 
-.action-area {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 15px;
-  position: relative;
+.search-input-wrapper {
+  width: 100%;
+  height: 100%;
 }
 
-.make-guess-btn {
+.inline-search-input {
   width: 100%;
-  height: 56px;
-  font-size: 1.1rem;
-  letter-spacing: 1px;
-  background: linear-gradient(90deg, var(--primary), var(--accent));
-  border-radius: 14px;
-  color: #0b102e;
-  box-shadow: 0 8px 25px rgba(124, 108, 255, 0.3);
+  height: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+  padding: 0 20px;
+}
+
+.inline-search-input::placeholder {
+  color: var(--muted);
+  opacity: 0.5;
+}
+
+.suggestions-dropdown {
+  margin-top: 10px;
+  width: 100%;
+}
+
+.hint-trigger-area {
+  display: flex;
+  justify-content: center;
+  margin-top: 15px;
 }
 
 .hint-link {
@@ -371,21 +393,6 @@ const saveStats = async (won) => {
 .hint-locked { text-align: center; padding: 20px 0; opacity: 0.6; }
 .lock-emoji { font-size: 2rem; display: block; margin-bottom: 10px; }
 
-/* Search Overlay Styles */
-.search-overlay {
-  position: absolute;
-  bottom: 120%;
-  width: 100%;
-  z-index: 10;
-}
-
-.giant-search {
-  height: 60px;
-  font-size: 1.1rem;
-  border: 2px solid var(--accent);
-  box-shadow: 0 10px 40px rgba(0,0,0,0.5);
-}
-
 .suggestions {
   background: #1a1a1a;
   border: 1px solid var(--border);
@@ -421,8 +428,8 @@ const saveStats = async (won) => {
 .result-box.lose { background: rgba(231, 76, 60, 0.1); color: var(--danger); border: 1px solid var(--danger); }
 
 /* Animations */
-.slide-up-enter-active, .slide-up-leave-active { transition: all 0.3s ease; }
-.slide-up-enter-from, .slide-up-leave-to { opacity: 0; transform: translateY(20px); }
+.slide-down-enter-active, .slide-down-leave-active { transition: all 0.3s ease; }
+.slide-down-enter-from, .slide-down-leave-to { opacity: 0; transform: translateY(-20px); }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.3s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
