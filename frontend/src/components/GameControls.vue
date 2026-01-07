@@ -7,7 +7,9 @@ import Fuse from 'fuse.js'
 const props = defineProps({
   correctSongId: String,
   correctTitle: String,
-  startTime: Number // Passed from HomeView when first 'Play' is clicked
+  correctArtist: String, // Added for hint logic
+  lyrics: String,        // Added for hint logic
+  startTime: Number 
 })
 
 const emit = defineEmits(['game-over', 'guess-made'])
@@ -19,9 +21,11 @@ const songStore = useSongStore()
 const searchQuery = ref('')
 const guesses = ref([])
 const maxGuesses = 6
-const gameStatus = ref('playing') // 'playing', 'won', 'lost'
+const gameStatus = ref('playing') 
+const showSearch = ref(false) 
+const showHint = ref(false) // Toggle for the hint modal
 
-// --- Fuzzy Search Engine (Fuse.js) ---
+// --- Fuzzy Search Engine ---
 let fuse = null
 const fuseOptions = {
   keys: ['title', 'artist'],
@@ -37,17 +41,14 @@ const initFuse = (list) => {
 }
 
 onMounted(async () => {
-  // Fetch titles via Pinia (handles caching automatically)
   await songStore.fetchTitles()
   initFuse(songStore.songTitles)
 })
 
-// Watch for store changes to re-initialize Fuse if data arrives late
 watch(() => songStore.songTitles, (newList) => {
   initFuse(newList)
 }, { deep: true })
 
-// --- Computed ---
 const filteredSongs = computed(() => {
   if (searchQuery.value.length < 2 || !fuse) return []
   const results = fuse.search(searchQuery.value)
@@ -56,20 +57,26 @@ const filteredSongs = computed(() => {
 
 // --- Logic ---
 
-/**
- * First Class Scoring Algorithm:
- * (BasePotential * AccuracyMultiplier) - TimePenalty
- */
 const calculateFinalScore = (won, guessCount, timeTakenSeconds) => {
   if (!won) return 0
-  
   const basePotential = 1000
-  const multiplier = (maxGuesses - guessCount + 1) // 1st guess = x6, 6th = x1
+  const multiplier = (maxGuesses - guessCount + 1)
   const timePenalty = Math.min(Math.round(timeTakenSeconds * 5), 300) 
-  
   const finalScore = (basePotential * multiplier) - timePenalty
   return Math.max(finalScore, 100) 
 }
+
+/**
+ * Hint Progression Logic:
+ * Reveal more info as the user fails more attempts
+ */
+const currentHint = computed(() => {
+  if (guesses.value.length < 2) return "Clue locked. Make 2 attempts to reveal the artist."
+  if (guesses.value.length < 4) return `Artist Clue: The first name starts with "${props.correctArtist?.charAt(0)}..."`
+  return `Lyric Snippet: "${props.lyrics || 'No lyrics segment available for this track.'}"`
+})
+
+const canUnlockHint = computed(() => guesses.value.length >= 2)
 
 const handleGuess = (song) => {
   if (gameStatus.value !== 'playing') return
@@ -84,6 +91,7 @@ const handleGuess = (song) => {
 
   emit('guess-made', guesses.value.length)
   searchQuery.value = '' 
+  showSearch.value = false 
 
   if (isCorrect) {
     gameStatus.value = 'won'
@@ -96,10 +104,6 @@ const handleGuess = (song) => {
   }
 }
 
-/**
- * FIX 2.C: Keyboard Shortcut
- * Submits the top search result when Enter is pressed
- */
 const handleEnter = () => {
   if (filteredSongs.value.length > 0) {
     handleGuess(filteredSongs.value[0])
@@ -108,10 +112,8 @@ const handleEnter = () => {
 
 const saveStats = async (won) => {
   if (!auth.token) return
-
   const timeTaken = props.startTime ? (Date.now() - props.startTime) / 1000 : 0
   const score = calculateFinalScore(won, guesses.value.length, timeTaken)
-  
   const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
   
   try {
@@ -129,179 +131,304 @@ const saveStats = async (won) => {
         score: score
       })
     })
-  } catch (err) {
-    console.error("Failed to save game stats:", err)
-  }
+  } catch (err) { console.error("Failed to save stats:", err) }
 }
 </script>
 
 <template>
-  <div class="game-controls">
+  <div class="attempts-container card">
+    <header class="attempts-header">
+      <h3 class="section-title">Your Attempts ({{ guesses.length }}/6)</h3>
+      <div v-if="props.startTime && gameStatus === 'playing'" class="timer">
+        ⏱️ {{ ((Date.now() - props.startTime) / 1000).toFixed(1) }}s
+      </div>
+    </header>
+    
+    <!-- 6 Fixed Slots -->
+    <div class="attempts-list">
+      <div v-for="n in 6" :key="n" 
+           class="attempt-slot" 
+           :class="[guesses[n-1] ? guesses[n-1].status : 'empty']">
+        
+        <div v-if="guesses[n-1]" class="guess-content">
+          <span class="g-title">{{ guesses[n-1].title }}</span>
+          <span class="g-artist">{{ guesses[n-1].artist }}</span>
+          <span class="g-icon">{{ guesses[n-1].status === 'correct' ? '✓' : '✕' }}</span>
+        </div>
+        
+        <span v-else class="placeholder">Attempt {{ n }}</span>
+      </div>
+    </div>
+
     <!-- Status Messages -->
     <Transition name="fade">
-      <div v-if="gameStatus === 'won'" class="result win">🎉 Correct! You're a maestro.</div>
-      <div v-else-if="gameStatus === 'lost'" class="result lose">💀 Out of tries. It was "{{ correctTitle }}"</div>
+      <div v-if="gameStatus === 'won'" class="result-box win">🎉 Correct! You're a maestro.</div>
+      <div v-else-if="gameStatus === 'lost'" class="result-box lose">💀 Out of tries. It was "{{ correctTitle }}"</div>
     </Transition>
 
-    <!-- Live Timer (High UX score) -->
-    <div v-if="props.startTime && gameStatus === 'playing'" class="live-timer">
-      ⏱️ {{ ((Date.now() - props.startTime) / 1000).toFixed(1) }}s
-    </div>
-
-    <!-- Guess History Stack -->
-    <div class="guesses">
-      <div v-for="(guess, i) in guesses" :key="i" :class="['guess-box', guess.status]">
-        <div class="guess-info">
-          <span class="guess-text">{{ guess.title }}</span>
-          <span class="guess-artist">{{ guess.artist }}</span>
-        </div>
-        <span class="guess-indicator">{{ guess.status === 'correct' ? '✓' : '✕' }}</span>
-      </div>
+    <!-- Action Area -->
+    <div class="action-area" v-if="gameStatus === 'playing'">
       
-      <!-- Placeholder slots for remaining tries -->
-      <div v-for="n in (maxGuesses - guesses.length)" :key="'empty'+n" class="guess-box empty">
-        {{ guesses.length + n }}
-      </div>
-    </div>
-
-    <!-- Search UI -->
-    <div v-if="gameStatus === 'playing'" class="search-wrapper">
-      <input 
-        v-model="searchQuery" 
-        placeholder="Search for song or artist..." 
-        class="search-input"
-        @keyup.enter="handleEnter"
-        autofocus
-      />
-      
+      <!-- Fuzzy Search Dropup -->
       <Transition name="slide-up">
-        <ul v-if="filteredSongs.length" class="suggestions">
-          <li v-for="song in filteredSongs" :key="song.id" @click="handleGuess(song)">
-            <div class="s-info">
-              <span class="s-title">{{ song.title }}</span>
-              <span class="s-artist">{{ song.artist }}</span>
+        <div v-if="showSearch" class="search-overlay">
+          <input 
+            v-model="searchQuery" 
+            placeholder="Search song or artist..." 
+            class="input giant-search"
+            @keyup.enter="handleEnter"
+            autofocus
+          />
+          <ul v-if="filteredSongs.length" class="suggestions">
+            <li v-for="song in filteredSongs" :key="song.id" @click="handleGuess(song)">
+              <div class="s-info">
+                <span class="s-title">{{ song.title }}</span>
+                <span class="s-artist">{{ song.artist }}</span>
+              </div>
+              <span class="s-arrow">→</span>
+            </li>
+          </ul>
+        </div>
+      </Transition>
+      
+      <button class="btn btn-primary make-guess-btn" @click="showSearch = !showSearch">
+        {{ showSearch ? 'Cancel' : 'Make a Guess' }}
+      </button>
+      
+      <!-- HINT TRIGGER -->
+      <button class="hint-link" @click="showHint = true">
+        <span class="icon">❔</span> Need a hint?
+      </button>
+
+      <!-- HINT MODAL OVERLAY -->
+      <Transition name="fade">
+        <div v-if="showHint" class="hint-overlay" @click.self="showHint = false">
+          <div class="hint-card card">
+            <div class="card-pad">
+              <div class="hint-header flex-between mb-4">
+                <h3 class="hint-title">Musical Clue</h3>
+                <button class="close-hint" @click="showHint = false">✕</button>
+              </div>
+              
+              <div v-if="canUnlockHint" class="hint-content">
+                <p class="hint-text">{{ currentHint }}</p>
+                <p class="hint-footer">Hints help you maintain your daily streak!</p>
+              </div>
+              
+              <div v-else class="hint-locked">
+                <span class="lock-emoji">🔒</span>
+                <p>Locked! Solve 2 attempts to reveal the first clue.</p>
+              </div>
             </div>
-            <span class="s-arrow">→</span>
-          </li>
-        </ul>
+          </div>
+        </div>
       </Transition>
     </div>
   </div>
 </template>
 
 <style scoped>
-.game-controls { 
-  max-width: 500px; 
-  margin: 0 auto; 
-  width: 100%; 
-  position: relative; 
+.attempts-container {
+  padding: 24px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  width: 100%;
 }
 
-/* UX: Live Timer */
-.live-timer {
-  text-align: right; 
-  font-family: 'Courier New', monospace; 
-  color: #41b883;
-  font-size: 0.9rem; 
-  margin-bottom: 8px;
-  font-weight: bold;
+.attempts-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
 }
 
-/* Search Box */
-.search-wrapper { position: relative; }
-.search-input { 
-  width: 100%; 
-  padding: 16px; 
-  border-radius: 12px; 
-  border: 2px solid #333; 
-  background: #1a1a1a; 
-  color: white; 
+.section-title {
   font-size: 1rem;
-  transition: border-color 0.3s;
-}
-.search-input:focus { border-color: #41b883; outline: none; }
-
-/* Suggestions Dropup */
-.suggestions { 
-  position: absolute; 
-  bottom: 110%; 
-  width: 100%; 
-  background: #252525; 
-  list-style: none; 
-  padding: 0; 
+  font-weight: 700;
+  color: var(--text);
   margin: 0;
-  border-radius: 12px; 
-  z-index: 100; 
-  border: 1px solid #444; 
-  box-shadow: 0 -10px 30px rgba(0,0,0,0.6);
-  overflow: hidden;
+  opacity: 0.8;
 }
-.suggestions li { 
-  padding: 14px 20px; 
-  cursor: pointer; 
-  border-bottom: 1px solid #333; 
-  display: flex; 
-  justify-content: space-between; 
+
+.timer {
+  font-family: monospace;
+  color: var(--accent);
+  font-weight: 800;
+}
+
+.attempts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 30px;
+}
+
+.attempt-slot {
+  height: 54px;
+  border-radius: 12px;
+  display: flex;
   align-items: center;
-  transition: background 0.2s;
+  padding: 0 20px;
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
-.suggestions li:last-child { border-bottom: none; }
-.suggestions li:hover { background: #41b883; color: black; }
-.suggestions li:hover .s-artist { color: #222; }
 
-.s-info { display: flex; flex-direction: column; }
-.s-title { font-weight: bold; font-size: 1rem; }
-.s-artist { font-size: 0.8rem; color: #888; }
-.s-arrow { opacity: 0.5; font-size: 1.2rem; }
-
-/* Guesses Display */
-.guesses { display: flex; flex-direction: column; gap: 10px; margin-bottom: 25px; }
-.guess-box { 
-  padding: 14px 18px; 
-  border: 1px solid #333; 
-  border-radius: 10px; 
-  background: #111; 
-  display: flex; 
-  justify-content: space-between; 
-  align-items: center;
-  transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+.attempt-slot.empty {
+  border: 1px dashed rgba(255, 255, 255, 0.15);
+  background: rgba(0, 0, 0, 0.1);
 }
-.guess-info { display: flex; flex-direction: column; }
-.guess-text { font-weight: 700; font-size: 0.95rem; }
-.guess-artist { font-size: 0.75rem; color: #666; }
 
-.guess-box.correct { 
-  background: #41b883; 
-  color: black; 
-  border-color: #41b883; 
+.attempt-slot.correct {
+  background: var(--success);
+  color: #0b102e;
   transform: scale(1.02);
 }
-.guess-box.correct .guess-artist { color: #222; }
-.guess-box.wrong { border-color: #444; color: #888; }
-.guess-box.empty { 
-  height: 54px; 
-  justify-content: center; 
-  color: #333; 
-  border-style: dashed; 
-  background: transparent;
+
+.attempt-slot.wrong {
+  background: rgba(251, 113, 133, 0.1);
+  border: 1px solid var(--danger);
+  color: var(--danger);
 }
 
-/* Results Formatting */
-.result { 
-  text-align: center; 
-  font-size: 1.3rem; 
-  font-weight: 800; 
-  margin-bottom: 2rem; 
-  padding: 15px; 
-  border-radius: 12px; 
+.guess-content {
+  display: flex;
+  width: 100%;
+  align-items: center;
 }
-.win { background: rgba(65, 184, 131, 0.15); color: #41b883; border: 1px solid #41b883; }
-.lose { background: rgba(231, 76, 60, 0.15); color: #e74c3c; border: 1px solid #e74c3c; }
+
+.g-title { font-weight: 900; flex: 1; }
+.g-artist { font-size: 0.8rem; opacity: 0.7; margin-left: 10px; }
+.g-icon { margin-left: auto; font-weight: 900; }
+
+.placeholder {
+  opacity: 0.3;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+.action-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  position: relative;
+}
+
+.make-guess-btn {
+  width: 100%;
+  height: 56px;
+  font-size: 1.1rem;
+  letter-spacing: 1px;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  border-radius: 14px;
+  color: #0b102e;
+  box-shadow: 0 8px 25px rgba(124, 108, 255, 0.3);
+}
+
+.hint-link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 0.95rem;
+  font-weight: 700;
+  opacity: 0.8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hint-link:hover { opacity: 1; text-decoration: underline; }
+
+/* Hint Modal Overlay Styles */
+.hint-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+  padding: 20px;
+}
+
+.hint-card {
+  width: 100%;
+  max-width: 400px;
+  background: #111536;
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 40px rgba(56, 189, 248, 0.3);
+  animation: modalIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.hint-title { margin: 0; color: var(--accent); font-weight: 900; }
+.close-hint { background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; }
+
+.hint-content { text-align: center; padding: 15px 0; }
+.hint-text { font-size: 1.1rem; line-height: 1.6; font-weight: 600; color: #fff; }
+.hint-footer { font-size: 0.75rem; color: var(--muted); margin-top: 15px; font-style: italic; }
+
+.hint-locked { text-align: center; padding: 20px 0; opacity: 0.6; }
+.lock-emoji { font-size: 2rem; display: block; margin-bottom: 10px; }
+
+/* Search Overlay Styles */
+.search-overlay {
+  position: absolute;
+  bottom: 120%;
+  width: 100%;
+  z-index: 10;
+}
+
+.giant-search {
+  height: 60px;
+  font-size: 1.1rem;
+  border: 2px solid var(--accent);
+  box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+}
+
+.suggestions {
+  background: #1a1a1a;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-top: 10px;
+  list-style: none;
+  padding: 0;
+  overflow: hidden;
+}
+
+.suggestions li {
+  padding: 15px 20px;
+  cursor: pointer;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.suggestions li:hover { background: var(--primary); color: white; }
+
+.s-title { font-weight: 800; }
+.s-artist { font-size: 0.8rem; opacity: 0.6; display: block; }
+
+.result-box {
+  text-align: center;
+  padding: 15px;
+  border-radius: 12px;
+  font-weight: 800;
+  margin-bottom: 20px;
+}
+.result-box.win { background: rgba(74, 222, 128, 0.1); color: var(--success); border: 1px solid var(--success); }
+.result-box.lose { background: rgba(231, 76, 60, 0.1); color: var(--danger); border: 1px solid var(--danger); }
 
 /* Animations */
 .slide-up-enter-active, .slide-up-leave-active { transition: all 0.3s ease; }
 .slide-up-enter-from, .slide-up-leave-to { opacity: 0; transform: translateY(20px); }
 
-.fade-enter-active { transition: opacity 0.5s; }
-.fade-enter-from { opacity: 0; }
+.fade-enter-active, .fade-leave-active { transition: opacity 0.3s; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+
+@keyframes modalIn {
+  from { transform: scale(0.9); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
 </style>

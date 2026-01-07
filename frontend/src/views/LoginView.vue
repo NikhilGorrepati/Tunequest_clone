@@ -11,35 +11,139 @@ const password = ref('')
 const errorMsg = ref('')
 
 const handleLogin = async () => {
+  errorMsg.value = ''
   try {
     await auth.login(username.value, password.value)
-    router.push('/') // Redirect to home on success
-  } catch (e) {
-    errorMsg.value = "Login Failed: " + e.message
+    router.push('/')
+  } catch (err) {
+    errorMsg.value = err?.message || 'Login failed'
   }
 }
 </script>
 
 <template>
-  <div class="login-container">
-    <div class="card">
-      <h1>TuneQuest Login</h1>
-      <input v-model="username" placeholder="Username" type="text" />
-      <input v-model="password" placeholder="Password" type="password" @keyup.enter="handleLogin" />
-      
-      <button @click="handleLogin" class="btn-primary">START PLAYING</button>
-      
-      <p v-if="errorMsg" class="error">{{ errorMsg }}</p>
-    </div>
-  </div>
+  <main class="auth-page">
+    <section class="card card-pad auth-card">
+      <div class="title-block">
+        <h1 class="title">Login</h1>
+        <p class="subtitle">Welcome back to TuneQuest</p>
+      </div>
+
+      <div class="form">
+        <input class="input" v-model="username" placeholder="Username" />
+
+        <input
+          class="input"
+          v-model="password"
+          type="password"
+          placeholder="Password"
+          @keyup.enter="handleLogin"
+        />
+
+        <button class="btn btn-primary" @click="handleLogin">
+          Login
+        </button>
+
+        <div v-if="errorMsg" class="alert error-msg">
+          {{ errorMsg }}
+        </div>
+      </div>
+
+      <p class="helper">
+        Don’t have an account?
+        <router-link to="/register" class="link">Sign up</router-link>
+      </p>
+    </section>
+  </main>
 </template>
 
 <style scoped>
-.login-container { display: flex; justify-content: center; margin-top: 5rem; }
-.card { background: #222; padding: 2rem; border-radius: 12px; display: flex; flex-direction: column; gap: 1rem; width: 350px; text-align: center; }
-input { padding: 10px; border-radius: 4px; border: 1px solid #444; background: #333; color: white; }
-.btn-primary { background: #41b883; padding: 10px; border: none; font-weight: bold; cursor: pointer; color: #000; border-radius: 4px; }
-.btn-primary:hover { background: #3ba575; }
-.error { color: #ff6b6b; font-size: 0.9rem; }
-h1 { color: white; margin-bottom: 1rem; }
+/* Bigger centered page */
+.auth-page {
+  min-height: calc(100vh - 110px);
+  display: grid;
+  place-items: center;
+  padding: 44px 18px;
+}
+
+/* Bigger card */
+.auth-card {
+  width: min(640px, 94vw);
+  padding: 34px 30px;
+}
+
+/* Bigger title */
+.title-block {
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.title {
+  margin: 0;
+  font-weight: 950;
+  letter-spacing: 0.2px;
+  font-size: 2.05rem;
+}
+
+.subtitle {
+  margin: 10px 0 0 0;
+  color: var(--muted);
+  font-size: 1.05rem;
+}
+
+/* More spacing + bigger inputs */
+.form {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.input {
+  font-size: 1.08rem;
+  padding: 14px 14px;
+}
+
+/* Bigger button */
+.btn {
+  font-size: 1.08rem;
+  padding: 13px 16px;
+  margin-top: 6px;
+}
+
+/* Alerts */
+.error-msg {
+  color: var(--danger);
+  border-color: rgba(251, 113, 133, 0.35);
+}
+
+.helper {
+  margin: 14px 0 0 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.link {
+  color: var(--accent);
+  font-weight: 800;
+  text-decoration: none;
+}
+.link:hover {
+  text-decoration: underline;
+}
+
+/* Mobile adjustments */
+@media (max-width: 520px) {
+  .auth-card {
+    padding: 26px 18px;
+  }
+
+  .title {
+    font-size: 1.7rem;
+  }
+
+  .subtitle {
+    font-size: 0.98rem;
+  }
+}
 </style>

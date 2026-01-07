@@ -1,174 +1,253 @@
+<template>
+  <main class="page container profile-page" v-if="auth.user">
+    <!-- 1. PERSONAL HERO SECTION (The ID Card) -->
+    <section class="user-hero card">
+      <div class="card-pad user-info-wrapper">
+        <div class="user-avatar-large">
+          {{ auth.user.username.charAt(0).toUpperCase() }}
+        </div>
+        <div class="user-meta">
+          <div class="name-row">
+            <h1 class="user-name">{{ auth.user.username }}</h1>
+            <span class="rank-badge">Elite Listener</span>
+          </div>
+          <p class="user-email">{{ auth.user.email }}</p>
+          <div class="user-tags">
+            <span class="tag">Member since {{ joinDate }}</span>
+            <span class="tag">ID: #{{ auth.user._id?.slice(-6) || '002134' }}</span>
+          </div>
+        </div>
+        <div class="user-actions">
+          <RouterLink to="/settings" class="btn btn-ghost">Edit Profile</RouterLink>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. MUSICAL ACHIEVEMENTS (Gamification) -->
+    <div class="grid grid-2 mt-8">
+      <section class="card achievement-card">
+        <div class="card-pad">
+          <h3 class="section-title">🏆 Musical Rank</h3>
+          <div class="progress-container">
+            <div class="flex-between mb-2">
+              <span class="label">Level 14</span>
+              <span class="muted">2,450 / 3,000 XP</span>
+            </div>
+            <div class="xp-bar-bg">
+              <div class="xp-bar-fill" style="width: 75%"></div>
+            </div>
+            <p class="description mt-3">Solve 3 more daily challenges to reach **Maestro** status!</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card badge-card">
+        <div class="card-pad">
+          <h3 class="section-title">🏅 Earned Badges</h3>
+          <div class="badge-grid">
+            <div class="badge-item" title="7 Day Streak">🔥</div>
+            <div class="badge-item" title="Perfect Solve (1st try)">🎯</div>
+            <div class="badge-item" title="Early Bird (Solved before 8am)">🌅</div>
+            <div class="badge-item locked" title="100% Weekly Score">👑</div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 3. INTEGRATED STATS -->
+    <div class="stats-divider">
+      <span>History & Performance</span>
+    </div>
+
+    <!-- Top Summary Row -->
+    <div class="summary-grid">
+      <div class="stat-card card">
+        <span class="stat-icon orange">🔥</span>
+        <h2 class="stat-value">12</h2>
+        <p class="stat-label">Day Streak</p>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-icon yellow">🏆</span>
+        <h2 class="stat-value">{{ history.filter(g => g.solved).length }}</h2>
+        <p class="stat-label">Total Solved</p>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-icon green">🎯</span>
+        <h2 class="stat-value">{{ winRate }}%</h2>
+        <p class="stat-label">Win Rate</p>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-icon blue">🕒</span>
+        <h2 class="stat-value">2:18</h2>
+        <p class="stat-label">Avg Time</p>
+      </div>
+    </div>
+
+    <!-- Re-using existing charts -->
+    <div class="charts-grid">
+      <section class="card chart-card">
+        <div class="card-pad">
+          <h3 class="chart-title">🔥 Weekly Streak</h3>
+          <div class="weekly-bar-container">
+            <div v-for="(day, i) in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']" :key="i" class="bar-wrapper">
+              <div class="bar-fill" :style="{ height: i === 3 ? '0%' : '100%' }"></div>
+              <span class="day-label">{{ day }}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card chart-card">
+        <div class="card-pad">
+          <h3 class="chart-title">📈 Score Trend</h3>
+          <ScoreTrend :history="history" />
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- Loading State -->
+  <main v-else class="page container flex-center">
+    <div class="spinner"></div>
+  </main>
+</template>
+
 <script setup>
 import { ref, onMounted, computed } from 'vue'
 import { useAuthStore } from '../stores/auth'
-import GuessDistribution from '../components/GuessDistribution.vue'
 import ScoreTrend from '../components/ScoreTrend.vue'
 
 const auth = useAuthStore()
 const history = ref([])
-const isLoading = ref(true)
 
-// --- Calculations for First Class Dashboard ---
-const totalScore = computed(() => history.value.reduce((acc, curr) => acc + curr.score, 0))
+const joinDate = computed(() => {
+  if (!auth.user?.created_at) return 'Oct 2023'
+  return new Date(auth.user.created_at).toLocaleDateString('en-US', {
+    month: 'short',
+    year: 'numeric'
+  })
+})
+
 const winRate = computed(() => {
-  if (history.value.length === 0) return 0
+  if (!history.value.length) return 0
   const wins = history.value.filter(g => g.solved).length
   return Math.round((wins / history.value.length) * 100)
 })
 
-const formatDate = (dateString) => {
-  return new Date(dateString).toLocaleDateString(undefined, {
-    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-  })
-}
-
 onMounted(async () => {
   if (!auth.token) return
-
-  try {
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
-    const res = await fetch(`${apiUrl}/game/history`, {
-      headers: { 'Authorization': `Bearer ${auth.token}` }
-    })
-    if (res.ok) {
-      history.value = await res.json()
-    }
-  } catch (e) {
-    console.error("Failed to load history", e)
-  } finally {
-    isLoading.value = false
-  }
+  const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+  const res = await fetch(`${apiUrl}/game/history`, {
+    headers: { 'Authorization': `Bearer ${auth.token}` }
+  })
+  if (res.ok) history.value = await res.json()
 })
 </script>
 
-<template>
-  <div class="profile-container">
-    <div class="header">
-      <h1>{{ auth.user?.username }}'s Dashboard</h1>
-      
-      <div class="stats-summary" v-if="!isLoading">
-        <div class="stat-box">
-          <span class="val">{{ history.length }}</span>
-          <span class="label">Games Played</span>
-        </div>
-        <div class="stat-box">
-          <span class="val">{{ winRate }}%</span>
-          <span class="label">Win Rate</span>
-        </div>
-        <div class="stat-box">
-          <span class="val">{{ totalScore.toLocaleString() }}</span>
-          <span class="label">Total Points</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Charts Section (First Class Feature) -->
-    <div v-if="!isLoading && history.length > 0" class="charts-grid">
-      <div class="chart-card">
-        <h3>Guess Distribution</h3>
-        <GuessDistribution :history="history" />
-      </div>
-      <div class="chart-card">
-        <h3>Recent Score Trend</h3>
-        <ScoreTrend :history="history" />
-      </div>
-    </div>
-
-    <div class="history-section">
-      <h2>Recent Activity</h2>
-      
-      <div v-if="isLoading" class="loading-state">
-        <div class="spinner"></div>
-        <p>Analyzing your musical journey...</p>
-      </div>
-      
-      <div v-else-if="history.length > 0" class="table-wrapper">
-        <table class="history-table">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Song</th>
-              <th>Result</th>
-              <th>Score</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(game, index) in history" :key="index">
-              <td>{{ formatDate(game.date) }}</td>
-              <td class="song-cell">{{ game.song }}</td>
-              <td>
-                <span :class="['badge', game.solved ? 'win' : 'loss']">
-                  {{ game.solved ? 'WON' : 'LOST' }}
-                </span>
-              </td>
-              <td class="score">{{ game.score.toLocaleString() }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div v-else class="empty-state">
-        <p>Your history is empty. Start your first quest!</p>
-        <router-link to="/" class="btn-play">Play Daily Challenge</router-link>
-      </div>
-    </div>
-  </div>
-</template>
-
 <style scoped>
-.profile-container { max-width: 1000px; margin: 0 auto; color: white; padding-bottom: 4rem; }
-
-.header { text-align: center; margin-bottom: 3rem; }
-.stats-summary { display: flex; justify-content: center; gap: 1.5rem; margin-top: 2rem; flex-wrap: wrap; }
-.stat-box { 
-  background: #1a1a1a; padding: 1.5rem; border-radius: 16px; 
-  min-width: 160px; text-align: center; border: 1px solid #333;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+/* Profile Specific Styles */
+.user-hero {
+  background: linear-gradient(135deg, rgba(124, 108, 255, 0.1), rgba(56, 189, 248, 0.05));
+  border-color: var(--border);
+  margin-bottom: 2rem;
 }
-.stat-box .val { display: block; font-size: 2.2rem; font-weight: 800; color: #41b883; }
-.stat-box .label { font-size: 0.8rem; color: #888; text-transform: uppercase; letter-spacing: 1px; }
 
-/* Charts Layout */
-.charts-grid { 
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); 
-  gap: 1.5rem; margin-bottom: 3rem; 
+.user-info-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 30px;
 }
-.chart-card { 
-  background: #1a1a1a; padding: 1.5rem; border-radius: 16px; 
-  border: 1px solid #333; 
+
+.user-avatar-large {
+  width: 100px;
+  height: 100px;
+  border-radius: 30px;
+  background: linear-gradient(135deg, var(--primary), var(--accent));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 3rem;
+  font-weight: 950;
+  color: #0b102e;
+  box-shadow: 0 10px 30px rgba(124, 108, 255, 0.3);
 }
-.chart-card h3 { font-size: 0.9rem; color: #888; margin-bottom: 1rem; text-transform: uppercase; }
 
-/* Table Styling */
-.history-section h2 { margin-bottom: 1.5rem; font-size: 1.5rem; }
-.table-wrapper { background: #1a1a1a; border-radius: 16px; border: 1px solid #333; overflow: hidden; }
-.history-table { width: 100%; border-collapse: collapse; }
-.history-table th { background: #252525; padding: 1rem; text-align: left; color: #888; font-size: 0.85rem; }
-.history-table td { padding: 1.2rem 1rem; border-bottom: 1px solid #252525; }
-.song-cell { font-weight: 600; }
-.badge { padding: 5px 10px; border-radius: 6px; font-size: 0.75rem; font-weight: bold; }
-.badge.win { background: rgba(65, 184, 131, 0.15); color: #41b883; }
-.badge.loss { background: rgba(231, 76, 60, 0.15); color: #e74c3c; }
-.score { font-family: 'Courier New', monospace; font-weight: bold; color: #41b883; text-align: right; }
+.user-name { font-size: 2.5rem; font-weight: 950; margin: 0; }
+.user-email { color: var(--muted); margin: 4px 0 12px 0; }
 
-/* Loading & Empty States */
-.loading-state { text-align: center; padding: 4rem; }
-.spinner { 
-  width: 40px; height: 40px; border: 3px solid #333; border-top-color: #41b883; 
-  border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 1rem;
+.rank-badge {
+  background: var(--accent);
+  color: #0b102e;
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  margin-left: 15px;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
 
-.empty-state { text-align: center; padding: 4rem; background: #1a1a1a; border-radius: 16px; }
-.btn-play { 
-  display: inline-block; margin-top: 1.5rem; background: #41b883; 
-  color: black; padding: 12px 24px; border-radius: 8px; 
-  text-decoration: none; font-weight: bold; transition: transform 0.2s;
+.user-tags { display: flex; gap: 10px; }
+.tag {
+  background: rgba(255, 255, 255, 0.05);
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  color: var(--muted);
 }
-.btn-play:hover { transform: translateY(-2px); }
 
-@media (max-width: 600px) {
+.user-actions { margin-left: auto; }
+
+/* XP Bar */
+.xp-bar-bg { height: 10px; background: rgba(0,0,0,0.3); border-radius: 5px; overflow: hidden; }
+.xp-bar-fill { height: 100%; background: var(--accent); border-radius: 5px; box-shadow: 0 0 10px var(--accent); }
+
+/* Badges */
+.badge-grid { display: flex; gap: 15px; }
+.badge-item {
+  width: 50px;
+  height: 50px;
+  background: rgba(255,255,255,0.05);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  border: 1px solid var(--border);
+}
+.badge-item.locked { opacity: 0.2; filter: grayscale(1); }
+
+/* Divider */
+.stats-divider {
+  text-align: center;
+  position: relative;
+  margin: 50px 0 30px 0;
+}
+.stats-divider::before {
+  content: ""; position: absolute; top: 50%; left: 0; right: 0;
+  height: 1px; background: var(--border); z-index: -1;
+}
+.stats-divider span {
+  background: #0b102e; /* Matches body bg */
+  padding: 0 20px;
+  color: var(--muted);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  font-size: 0.8rem;
+}
+
+.summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 30px; }
+.stat-card { text-align: center; padding: 30px 20px; }
+.stat-value { font-size: 2.4rem; font-weight: 900; margin: 0; }
+.charts-grid { display: grid; grid-template-columns: 1fr 1.5fr; gap: 20px; }
+.weekly-bar-container { display: flex; justify-content: space-between; align-items: flex-end; height: 180px; }
+.bar-fill { width: 30px; background: linear-gradient(to top, var(--accent), var(--primary)); border-radius: 6px; }
+
+@media (max-width: 800px) {
+  .user-info-wrapper { flex-direction: column; text-align: center; }
+  .user-actions { margin: 20px 0 0 0; }
+  .summary-grid { grid-template-columns: repeat(2, 1fr); }
   .charts-grid { grid-template-columns: 1fr; }
-  .stat-box { flex: 1; }
 }
 </style>
