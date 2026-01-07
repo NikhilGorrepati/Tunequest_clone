@@ -1,160 +1,239 @@
 <script setup>
-import { RouterView, RouterLink } from 'vue-router'
+import { ref, onMounted, onUnmounted } from 'vue'
+import { RouterView, RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
-import { onMounted } from 'vue'
 
 const auth = useAuthStore()
+const router = useRouter()
+const isDropdownOpen = ref(false)
+
+const handleLogout = () => {
+  isDropdownOpen.value = false
+  auth.logout()
+  router.push('/login')
+}
+
+// Close dropdown when clicking outside
+const closeDropdown = () => {
+  isDropdownOpen.value = false
+}
 
 onMounted(() => {
-  // Restore session on page load/refresh
   auth.fetchUser()
+  window.addEventListener('click', closeDropdown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('click', closeDropdown)
 })
 </script>
 
-<template>
-  <div class="app-shell">
-    <header class="app-header">
-      <div class="nav-wrapper">
-        <!-- Logo / Home Link -->
-        <RouterLink to="/" class="logo-link">
-          <h1 class="brand">TuneQuest</h1>
-        </RouterLink>
-
-        <!-- Navigation Links -->
-        <nav class="nav">
-          <!-- Auth State: Logged In -->
-          <template v-if="auth.user">
-            <RouterLink to="/multiplayer" class="nav-link">Multiplayer</RouterLink>
-            
-            <RouterLink to="/profile" class="welcome-link">
-              <span class="welcome">Hi, {{ auth.user.username }}</span>
-            </RouterLink>
-
-            <button @click="auth.logout()" class="btn btn-ghost btn-sm">
-              Logout
-            </button>
-          </template>
-
-          <!-- Auth State: Guest -->
-          <template v-else>
-            <RouterLink to="/login" class="nav-link">Login</RouterLink>
-            <RouterLink to="/register" class="btn btn-primary btn-sm">
-              Sign Up
-            </RouterLink>
-          </template>
-        </nav>
-      </div>
-    </header>
-
-    <!-- Main Content Area -->
-    <RouterView />
-  </div>
-</template>
-
 <style scoped>
 .app-header {
-  width: 100%;
-  padding: 1.2rem 0;
+  padding: 0.8rem 0;
+  background: rgba(11, 16, 46, 0.7);
+  backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--border);
-  background: rgba(11, 16, 46, 0.4); /* Subtle transparent space blue */
-  backdrop-filter: blur(12px);
   position: sticky;
   top: 0;
   z-index: 1000;
 }
 
-.nav-wrapper {
-  max-width: var(--container);
+.header-content {
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 0 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  padding: 0 24px;
 }
 
-.logo-link {
-  text-decoration: none;
-}
-
-.brand {
-  margin: 0;
+.brand-text {
+  font-size: 1.6rem;
   font-weight: 950;
-  letter-spacing: -0.5px;
-  font-size: 1.8rem;
-  background: linear-gradient(135deg, var(--text), var(--accent));
+  letter-spacing: -1px;
+  background: linear-gradient(135deg, #fff 30%, var(--accent) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  transition: filter 0.3s ease;
 }
 
-.logo-link:hover .brand {
-  filter: brightness(1.2);
+/* Tab Navigation */
+.nav-tabs {
+  background: rgba(255, 255, 255, 0.04);
+  padding: 4px;
+  border-radius: 14px;
+  display: flex;
+  gap: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-nav {
+.tab-link {
+  padding: 8px 18px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 800;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 8px;
 }
 
-.nav-link {
-  color: var(--muted);
-  text-decoration: none;
-  font-weight: 800;
-  font-size: 0.95rem;
-  transition: color 0.2s ease;
-}
-
-.nav-link:hover, .nav-link.router-link-active {
+.tab-link.router-link-active {
+  background: rgba(124, 108, 255, 0.15);
   color: var(--accent);
 }
 
-.welcome-link {
-  text-decoration: none;
+/* Profile Dropdown Logic */
+.profile-dropdown-container {
+  position: relative;
 }
 
-.welcome {
-  color: var(--text);
-  font-size: 0.95rem;
-  font-weight: 800;
-  padding: 6px 12px;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: var(--r-md);
+.avatar-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--primary), var(--accent));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  color: #0b102e;
+  cursor: pointer;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  transition: transform 0.2s, border-color 0.2s;
+}
+
+.avatar-circle:hover, .avatar-circle.active {
+  transform: scale(1.05);
+  border-color: white;
+}
+
+.dropdown-menu {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  width: 200px;
+  background: #161b3d; /* Dark space blue */
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 8px;
+  box-shadow: 0 15px 40px rgba(0,0,0,0.5);
+  z-index: 1001;
+}
+
+.dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  color: white;
+  font-size: 0.9rem;
+  font-weight: 700;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  cursor: pointer;
   transition: background 0.2s;
 }
 
-.welcome-link:hover .welcome {
-  background: rgba(56, 189, 248, 0.15);
-  color: var(--accent);
+.dropdown-item:hover {
+  background: rgba(255, 255, 255, 0.08);
 }
 
-/* Specific small button sizing for header */
-.btn-sm {
-  padding: 8px 16px;
-  font-size: 0.85rem;
+.item-icon { font-size: 1.1rem; }
+
+.divider {
+  height: 1px;
+  background: var(--border);
+  margin: 6px 0;
 }
 
-/* Mobile responsive header */
-@media (max-width: 620px) {
-  .nav-wrapper {
-    padding: 0 16px;
-  }
+.logout-btn {
+  color: var(--danger);
+}
 
-  .brand {
-    font-size: 1.4rem;
-  }
+/* Transition Animation */
+.dropdown-enter-active, .dropdown-leave-active {
+  transition: all 0.2s ease-out;
+}
+.dropdown-enter-from, .dropdown-leave-to {
+  opacity: 0;
+  transform: translateY(-10px);
+}
 
-  nav {
-    gap: 12px;
-  }
-
-  .nav-link {
-    font-size: 0.85rem;
-  }
-
-  .welcome {
-    display: none; /* Hide greeting on very small screens to save space */
-  }
+@media (max-width: 850px) {
+  .tab-link .icon { display: none; }
+  .nav-tabs { gap: 0; }
 }
 </style>
+
+<template>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="header-content">
+        <!-- Logo Left -->
+        <div class="logo-side">
+          <RouterLink to="/" class="brand-link">
+            <span class="brand-text">TuneQuest</span>
+          </RouterLink>
+        </div>
+
+        <!-- Tabbed Navigation Center -->
+        <nav class="nav-tabs">
+          <RouterLink to="/" class="tab-link">
+            <span class="icon">🏠</span> Daily
+          </RouterLink>
+          <RouterLink to="/archive" class="tab-link">
+            <span class="icon">📁</span> Archive
+          </RouterLink>
+          <RouterLink to="/profile" class="tab-link">
+            <span class="icon">🕒</span> History
+          </RouterLink>
+          <RouterLink to="/multiplayer" class="tab-link">
+            <span class="icon">👥</span> Multiplayer
+          </RouterLink>
+        </nav>
+
+        <!-- User Profile Right with Dropdown -->
+        <div class="user-side">
+          <template v-if="auth.user">
+            <div class="profile-dropdown-container">
+              <!-- Avatar Circle (Click to toggle) -->
+              <div 
+                class="avatar-circle" 
+                @click.stop="isDropdownOpen = !isDropdownOpen"
+                :class="{ active: isDropdownOpen }"
+              >
+                {{ auth.user.username.charAt(0).toUpperCase() }}
+              </div>
+
+              <!-- Dropdown Menu -->
+              <Transition name="dropdown">
+                <div v-if="isDropdownOpen" class="dropdown-menu card">
+                  <RouterLink to="/profile" class="dropdown-item" @click="isDropdownOpen = false">
+                    <span class="item-icon">👤</span> My Profile
+                  </RouterLink>
+                  <RouterLink to="/settings" class="dropdown-item" @click="isDropdownOpen = false">
+                    <span class="item-icon">⚙️</span> Settings
+                  </RouterLink>
+                  <div class="divider"></div>
+                  <button class="dropdown-item logout-btn" @click="handleLogout">
+                    <span class="item-icon">🚪</span> Logout
+                  </button>
+                </div>
+              </Transition>
+            </div>
+          </template>
+          
+          <RouterLink v-else to="/login" class="btn btn-primary btn-sm">Login</RouterLink>
+        </div>
+      </div>
+    </header>
+
+    <RouterView />
+  </div>
+</template>
+

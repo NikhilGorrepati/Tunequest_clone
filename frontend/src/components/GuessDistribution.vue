@@ -26,9 +26,18 @@ const chartData = computed(() => {
     labels: ['1', '2', '3', '4', '5', '6'],
     datasets: [{
       label: 'Wins',
-      backgroundColor: '#41b883', // TuneQuest Green
-      borderRadius: 4,
-      data: Object.values(distribution)
+      backgroundColor: (context) => {
+        const chart = context.chart;
+        const {ctx, chartArea} = chart;
+        if (!chartArea) return null;
+        const gradient = ctx.createLinearGradient(chartArea.left, 0, chartArea.right, 0);
+        gradient.addColorStop(0, '#a855f7'); // Purple
+        gradient.addColorStop(1, '#3b82f6'); // Blue
+        return gradient;
+      },
+      borderRadius: 10, // Rounded bars like the Figma
+      data: Object.values(distribution),
+      barThickness: 25
     }]
   }
 })

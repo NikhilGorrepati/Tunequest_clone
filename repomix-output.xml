@@ -965,45 +965,6 @@ VITE_BACKEND_WS_BASE=wss://tunequest-web-app-brebg7cccfh9ccbm.germanywestcentral
 * text=auto eol=lf
 </file>
 
-<file path="frontend/.gitignore">
-# Logs
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-
-node_modules
-.DS_Store
-dist
-dist-ssr
-coverage
-*.local
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-*.tsbuildinfo
-
-.eslintcache
-
-# Cypress
-/cypress/videos/
-/cypress/screenshots/
-
-# Vitest
-__screenshots__/
-</file>
-
 <file path="frontend/.prettierrc.json">
 {
   "$schema": "https://json.schemastore.org/prettierrc",
@@ -2996,6 +2957,45 @@ onMounted(async () => {
 </style>
 </file>
 
+<file path="frontend/.gitignore">
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+.DS_Store
+dist
+dist-ssr
+coverage
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+*.tsbuildinfo
+
+.eslintcache
+
+# Cypress
+/cypress/videos/
+/cypress/screenshots/
+
+# Vitest
+__screenshots__/
+</file>
+
 <file path=".gitignore">
 # --- Global ---
 .DS_Store
@@ -4684,6 +4684,78 @@ const handleRegister = async () => {
 }
 </file>
 
+<file path="README.md">
+### 🚀 How to join the TuneQuest Repo
+
+**Prerequisites:**
+Ensure you have **Git**, **Python**, and **Node.js** installed already. 
+
+#### Step 1: Install `uv` (Our Python Package Manager)
+*We use `uv` instead of standard pip/venv because it is faster and manages lockfiles automatically.*
+
+**🪟 For Windows (PowerShell):**
+```powershell
+powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+**🍎/🐧 For Mac or Linux (Terminal):**
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+*> **Important:** Restart your terminal after installing `uv` so the command starts working.*
+
+---
+
+#### Step 2: Clone & Setup
+Run these commands one by one to download the code and install dependencies for both Backend and Frontend.
+
+**🪟 Windows Users (Run this once to fix line-ending issues):**
+```bash
+git config --global core.autocrlf true
+```
+
+**Everyone run this:**
+```bash
+# 1. Clone the repo
+git clone https://git.soton.ac.uk/3207-group-s/3207-group-s.git
+cd 3207-group-s
+
+# 2. Setup Backend (Installs FastAPI, etc.)
+cd backend
+uv sync
+
+# 3. Setup Frontend (Installs Vue, Pinia, etc.)
+cd ../frontend
+npm install
+```
+
+---
+
+#### Step 3: Running the App
+You need **two** terminal windows open at the same time.
+
+**Terminal 1 (Backend):**
+```bash
+cd 3207-group-s/backend
+uv run uvicorn app.main:app --reload
+```
+*You should see: `Application startup complete.`*
+
+**Terminal 2 (Frontend):**
+```bash
+cd 3207-group-s/frontend
+npm run dev
+```
+*Open the `http://localhost...` link it gives you.*
+
+---
+
+#### 💡 Troubleshooting
+*   **"uv command not found":** You didn't restart your terminal after Step 1.
+*   **"Script is disabled" (Windows):** Run `Set-ExecutionPolicy Unrestricted -Scope Process` in PowerShell.
+*   **FFmpeg Error:** If working on audio splitting features locally, you need FFmpeg installed on your OS (`winget install Gyrn.FFmpeg` on Windows or `brew install ffmpeg` on Mac).
+</file>
+
 <file path="frontend/src/router/index.js">
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
@@ -4972,7 +5044,7 @@ export default new MultiplayerService()
           <div class="form-group mt-6">
             <label class="badge mb-2">Game Mode</label>
             <select v-model="gameMode" class="input mb-4 mp-select">
-              <option value="competitive">⚔️ Competitive Race</option>
+              <option value="competitive"> Competitive Race</option>
               <option value="cooperative">Cooperative Band</option>
             </select>
 
@@ -5034,6 +5106,7 @@ export default new MultiplayerService()
     />
   </main>
 </template>
+
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '../stores/auth'
@@ -5061,6 +5134,19 @@ const handlePlayerJoined = (payload) => {
 
 const handleStateUpdate = (payload) => {
   currentRoom.value = payload
+}
+
+//  NEW: Handle the end of the game round
+const handleRoundFinished = (payload) => {
+  if (currentRoom.value) {
+    // We create a fresh object to ensure Vue detects the change
+    currentRoom.value = {
+      ...currentRoom.value,
+      status: 'finished',
+      results: payload.leaderboard // Save the final rankings for the UI
+    }
+  }
+  loading.value = false
 }
 
 const handleError = (payload) => {
@@ -5106,6 +5192,8 @@ onMounted(() => {
   multiplayerService.on('PLAYER_JOINED', handlePlayerJoined)
   multiplayerService.on('UPDATE_STATE', handleStateUpdate)
   multiplayerService.on('ERROR', handleError)
+  // ✅ LISTEN for the round finish
+  multiplayerService.on('ROUND_FINISHED', handleRoundFinished)
 })
 
 onUnmounted(() => {
@@ -5113,27 +5201,17 @@ onUnmounted(() => {
   multiplayerService.off('PLAYER_JOINED', handlePlayerJoined)
   multiplayerService.off('UPDATE_STATE', handleStateUpdate)
   multiplayerService.off('ERROR', handleError)
+  // ✅ CLEAN UP the listener
+  multiplayerService.off('ROUND_FINISHED', handleRoundFinished)
 })
 </script>
 
 
 <style scoped>
-.mp-hero {
-  text-align: center;
-  margin-bottom: 2rem;
-}
-
-.mp-title {
-  font-size: 3rem;
-  font-weight: 950;
-  margin: 0;
-}
-
-.mp-subtitle {
-  color: var(--muted);
-  font-size: 1.1rem;
-}
-
+/* Styles remain unchanged as they were already correct for the theme */
+.mp-hero { text-align: center; margin-bottom: 2rem; }
+.mp-title { font-size: 3rem; font-weight: 950; margin: 0; }
+.mp-subtitle { color: var(--muted); font-size: 1.1rem; }
 .mp-select {
   cursor: pointer;
   appearance: none;
@@ -5142,7 +5220,6 @@ onUnmounted(() => {
   background-position: right 1rem center;
   background-size: 1em;
 }
-
 .w-full { width: 100%; }
 .mt-6 { margin-top: 1.5rem; }
 .mt-8 { margin-top: 2rem; }
@@ -5150,29 +5227,19 @@ onUnmounted(() => {
 .mb-4 { margin-bottom: 1rem; }
 .mr-2 { margin-right: 0.5rem; }
 .text-xl { font-size: 1.5rem; }
-
 .fade-enter-active, .fade-leave-active { transition: opacity 0.3s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
-
-
 @media (max-width: 768px) {
-  .page.container {
-    justify-content: flex-start; /* Don't center on mobile to allow scrolling */
-    padding: 20px 16px;
-  }
+  .page.container { justify-content: flex-start; padding: 20px 16px; }
 }
 .page.container {
-  min-height: calc(100vh - 80px); /* Subtract header height */
+  min-height: calc(100vh - 80px);
   display: flex;
-  align-items: center;      /* Vertical center */
-  justify-content: center;   /* Horizontal center */
+  align-items: center;
+  justify-content: center;
   padding: 40px 20px;
 }
-
-/* Ensure the multiplayer wrapper expands to fit but stays centered */
-.multiplayer-room {
-  width: 100%;
-}
+.multiplayer-room { width: 100%; }
 .lobby-centered {
   min-height: calc(100vh - 120px);
   display: flex;
@@ -5354,78 +5421,6 @@ nav {
   }
 }
 </style>
-</file>
-
-<file path="README.md">
-### 🚀 How to join the TuneQuest Repo
-
-**Prerequisites:**
-Ensure you have **Git**, **Python**, and **Node.js** installed already. 
-
-#### Step 1: Install `uv` (Our Python Package Manager)
-*We use `uv` instead of standard pip/venv because it is faster and manages lockfiles automatically.*
-
-**🪟 For Windows (PowerShell):**
-```powershell
-powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
-```
-
-**🍎/🐧 For Mac or Linux (Terminal):**
-```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
-*> **Important:** Restart your terminal after installing `uv` so the command starts working.*
-
----
-
-#### Step 2: Clone & Setup
-Run these commands one by one to download the code and install dependencies for both Backend and Frontend.
-
-**🪟 Windows Users (Run this once to fix line-ending issues):**
-```bash
-git config --global core.autocrlf true
-```
-
-**Everyone run this:**
-```bash
-# 1. Clone the repo
-git clone https://git.soton.ac.uk/3207-group-s/3207-group-s.git
-cd 3207-group-s
-
-# 2. Setup Backend (Installs FastAPI, etc.)
-cd backend
-uv sync
-
-# 3. Setup Frontend (Installs Vue, Pinia, etc.)
-cd ../frontend
-npm install
-```
-
----
-
-#### Step 3: Running the App
-You need **two** terminal windows open at the same time.
-
-**Terminal 1 (Backend):**
-```bash
-cd 3207-group-s/backend
-uv run uvicorn app.main:app --reload
-```
-*You should see: `Application startup complete.`*
-
-**Terminal 2 (Frontend):**
-```bash
-cd 3207-group-s/frontend
-npm run dev
-```
-*Open the `http://localhost...` link it gives you.*
-
----
-
-#### 💡 Troubleshooting
-*   **"uv command not found":** You didn't restart your terminal after Step 1.
-*   **"Script is disabled" (Windows):** Run `Set-ExecutionPolicy Unrestricted -Scope Process` in PowerShell.
-*   **FFmpeg Error:** If working on audio splitting features locally, you need FFmpeg installed on your OS (`winget install Gyrn.FFmpeg` on Windows or `brew install ffmpeg` on Mac).
 </file>
 
 <file path="frontend/src/views/HomeView.vue">
