@@ -383,4 +383,54 @@ onUnmounted(() => {
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 768px) {
+  .stem-player {
+    padding: 20px;
+  }
+  .player-title {
+    font-size: 1rem;
+  }
+  .track-row {
+    padding: 12px;
+    gap: 12px;
+  }
+  .track-name {
+    font-size: 0.85rem;
+  }
+  .volume-slider {
+    width: 80px;
+  }
+}
+
+@media (max-width: 520px) {
+  .stem-player {
+    padding: 16px;
+  }
+  .player-title {
+    font-size: 0.9rem;
+  }
+  .track-row {
+    padding: 10px;
+    gap: 10px;
+  }
+  .track-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 0.9rem;
+  }
+  .track-name {
+    font-size: 0.8rem;
+  }
+  .volume-slider {
+    width: 60px;
+  }
+  .toggle-btn {
+    padding: 8px;
+    font-size: 0.85rem;
+  }
+  .status-text {
+    font-size: 0.8rem;
+  }
+}
 </style>

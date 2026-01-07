@@ -23,7 +23,7 @@
     <!-- 2. MUSICAL RANK -->
     <section class="card achievement-card mt-8">
       <div class="card-pad">
-        <h3 class="section-title">🏆 Musical Rank</h3>
+        <h3 class="section-title">Level {{ level }}</h3>
         <div class="progress-container">
           <div class="flex-between mb-2">
             <span class="label">{{ currentXP }} / {{ nextLevelXP }} XP</span>
@@ -44,22 +44,22 @@
     <!-- Top Summary Row -->
     <div class="summary-grid">
       <div class="stat-card card">
-        <span class="stat-icon orange">🔥</span>
+        <span class="stat-icon orange"></span>
         <h2 class="stat-value">{{ currentStreak }}</h2>
         <p class="stat-label">Day Streak</p>
       </div>
       <div class="stat-card card">
-        <span class="stat-icon yellow">🏆</span>
+        <span class="stat-icon yellow"></span>
         <h2 class="stat-value">{{ history.filter(g => g.solved).length }}</h2>
         <p class="stat-label">Total Solved</p>
       </div>
       <div class="stat-card card">
-        <span class="stat-icon green">🎯</span>
+        <span class="stat-icon green"></span>
         <h2 class="stat-value">{{ winRate }}%</h2>
         <p class="stat-label">Win Rate</p>
       </div>
       <div class="stat-card card">
-        <span class="stat-icon blue">🕒</span>
+        <span class="stat-icon blue"></span>
         <h2 class="stat-value">{{ averageTime }}</h2>
         <p class="stat-label">Avg Time</p>
       </div>
@@ -68,7 +68,7 @@
     <!-- Re-using existing charts -->
     <section class="card chart-card">
       <div class="card-pad">
-        <h3 class="chart-title">📈 Score Trend</h3>
+        <h3 class="chart-title">Score Trend</h3>
         <ScoreTrend :history="history" />
       </div>
     </section>
@@ -297,8 +297,41 @@ onMounted(async () => {
 .chart-card { margin-top: 20px; }
 
 @media (max-width: 800px) {
-  .user-info-wrapper { flex-direction: column; text-align: center; }
+  .user-info-wrapper { 
+    flex-direction: column; 
+    text-align: center;
+    align-items: center;
+  }
   .user-actions { margin: 20px 0 0 0; }
   .summary-grid { grid-template-columns: repeat(2, 1fr); }
+  .user-name { font-size: 2rem; }
+  .user-avatar-large {
+    width: 80px;
+    height: 80px;
+    font-size: 2.5rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .user-name { font-size: 1.6rem; }
+  .user-avatar-large {
+    width: 70px;
+    height: 70px;
+    font-size: 2rem;
+  }
+  .rank-badge {
+    font-size: 0.65rem;
+    padding: 3px 10px;
+  }
+  .summary-grid { 
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .stat-card {
+    padding: 20px 16px;
+  }
+  .stat-value { font-size: 2rem; }
+  .stat-label { font-size: 0.85rem; }
+  .section-title { font-size: 0.9rem; }
 }
 </style>

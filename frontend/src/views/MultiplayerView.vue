@@ -43,6 +43,7 @@
               class="input mb-4 text-center text-xl uppercase tracking-widest" 
               placeholder="ABCD" 
               maxlength="4"
+              @input="roomCode = roomCode.toUpperCase()"
               @keyup.enter="handleJoinRoom"
             />
 
@@ -211,7 +212,43 @@ onUnmounted(() => {
 .text-xl { font-size: 1.5rem; }
 .fade-enter-active, .fade-leave-active { transition: opacity 0.3s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
+@media (max-width: 900px) {
+  .grid-2 {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
 @media (max-width: 768px) {
-  .page.container { justify-content: flex-start; padding: 20px 16px; }
+  .page.container { 
+    padding: 20px 16px;
+  }
+  .mp-lobby {
+    max-width: 100%;
+  }
+  .mp-title { 
+    font-size: 2.5rem; 
+  }
+  .mp-subtitle { 
+    font-size: 1rem; 
+  }
+  .card-title {
+    font-size: 1.3rem;
+  }
+  .card-subtitle {
+    font-size: 0.9rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .mp-title { 
+    font-size: 2rem; 
+  }
+  .mp-subtitle { 
+    font-size: 0.9rem; 
+  }
+  .card-pad {
+    padding: 20px;
+  }
 }
 </style>

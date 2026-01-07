@@ -7,7 +7,7 @@
 
     <div class="filter-bar card">
       <div class="search-box">
-        <span class="search-icon">🔍</span>
+        <span class="search-icon"></span>
         <input v-model="searchQuery" type="text" placeholder="Search by day or date..." class="search-input" />
       </div>
       <div class="filter-tabs">
@@ -24,7 +24,7 @@
         <div class="card-top">
           <span class="date-label">{{ day.date }}</span>
           <span :class="['status-icon', day.solved ? 'solved' : 'unsolved']">
-            {{ day.solved ? '✓' : '✕' }}
+            {{ day.solved ? 'Solved' : 'Unsolved' }}
           </span>
         </div>
         <h2 class="day-title">Day {{ day.id }}</h2>
@@ -96,4 +96,39 @@ const playDay = (id) => { console.log(`Playing Day ${id}`) }
 .status-icon.unsolved { border: 1px solid var(--danger); color: var(--danger); opacity: 0.5; }
 .day-title { font-size: 1.5rem; font-weight: 900; margin: 0; }
 .attempts-text { font-size: 0.85rem; color: var(--muted); margin-top: 10px; display: block; }
+
+@media (max-width: 768px) {
+  .archive-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  .main-title {
+    font-size: 2.2rem;
+  }
+  .subtitle {
+    font-size: 1rem;
+  }
+  .filter-bar {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .search-box {
+    width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .archive-grid {
+    grid-template-columns: 1fr;
+  }
+  .main-title {
+    font-size: 1.8rem;
+  }
+  .archive-card {
+    padding: 16px;
+  }
+  .day-title {
+    font-size: 1.2rem;
+  }
+}
 </style>

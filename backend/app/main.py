@@ -402,14 +402,17 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                 
                 if success:
                     room = manager.get_room(room_code)
-                    await manager.broadcast_to_room({
-                        "type": "PLAYER_JOINED",
-                        "payload": {
-                            "player_id": player_id,
-                            "username": username,
-                            "room": room.to_dict()
-                        }
-                    }, room_code)
+                    if room:
+                        await manager.broadcast_to_room({
+                            "type": "PLAYER_JOINED",
+                            "payload": {
+                                "player_id": player_id,
+                                "username": username,
+                                "room": room.to_dict()
+                            }
+                        }, room_code)
+                    else:
+                        await manager.send_personal_message({"type": "ERROR", "payload": {"message": "Room no longer exists"}}, player_id)
                 else:
                     await manager.send_personal_message({"type": "ERROR", "payload": {"message": "Failed to join room"}}, player_id)
                     
