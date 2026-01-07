@@ -17,9 +17,6 @@
             <span class="tag">ID: #{{ auth.user._id?.slice(-6) || '002134' }}</span>
           </div>
         </div>
-        <div class="user-actions">
-          <RouterLink to="/settings" class="btn btn-ghost">Edit Profile</RouterLink>
-        </div>
       </div>
     </section>
 

@@ -24,12 +24,6 @@ const router = createRouter({
       path: '/archive',
       name: 'archive',
       component: () => import('../views/ArchiveView.vue'),
-    },
-    {
-      path: '/settings',
-      name: 'settings',
-      component: () => import('../views/SettingsView.vue'),
-      meta: { requiresAuth: true }
     }
   ],
 })

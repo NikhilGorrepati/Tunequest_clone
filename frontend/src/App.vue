@@ -1,30 +1,18 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { onMounted } from 'vue'
 import { RouterView, RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
-const isDropdownOpen = ref(false)
 
 const handleLogout = () => {
-  isDropdownOpen.value = false
   auth.logout()
   router.push('/login')
 }
 
-// Close dropdown when clicking outside
-const closeDropdown = () => {
-  isDropdownOpen.value = false
-}
-
 onMounted(() => {
   auth.fetchUser()
-  window.addEventListener('click', closeDropdown)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('click', closeDropdown)
 })
 </script>
 
@@ -84,84 +72,11 @@ onUnmounted(() => {
   color: var(--accent);
 }
 
-/* Profile Dropdown Logic */
-.profile-dropdown-container {
-  position: relative;
-}
-
-.avatar-circle {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--primary), var(--accent));
+/* User Side Styling */
+.user-side {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-weight: 900;
-  color: #0b102e;
-  cursor: pointer;
-  border: 2px solid rgba(255, 255, 255, 0.1);
-  transition: transform 0.2s, border-color 0.2s;
-}
-
-.avatar-circle:hover, .avatar-circle.active {
-  transform: scale(1.05);
-  border-color: white;
-}
-
-.dropdown-menu {
-  position: absolute;
-  top: calc(100% + 12px);
-  right: 0;
-  width: 200px;
-  background: #161b3d; /* Dark space blue */
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 8px;
-  box-shadow: 0 15px 40px rgba(0,0,0,0.5);
-  z-index: 1001;
-}
-
-.dropdown-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  border-radius: 8px;
-  color: white;
-  font-size: 0.9rem;
-  font-weight: 700;
-  width: 100%;
-  text-align: left;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.dropdown-item:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.item-icon { font-size: 1.1rem; }
-
-.divider {
-  height: 1px;
-  background: var(--border);
-  margin: 6px 0;
-}
-
-.logout-btn {
-  color: var(--danger);
-}
-
-/* Transition Animation */
-.dropdown-enter-active, .dropdown-leave-active {
-  transition: all 0.2s ease-out;
-}
-.dropdown-enter-from, .dropdown-leave-to {
-  opacity: 0;
-  transform: translateY(-10px);
+  gap: 8px;
 }
 
 @media (max-width: 850px) {
@@ -197,38 +112,15 @@ onUnmounted(() => {
           </RouterLink>
         </nav>
 
-        <!-- User Profile Right with Dropdown -->
+        <!-- User Side - Logout Button -->
         <div class="user-side">
-          <template v-if="auth.user">
-            <div class="profile-dropdown-container">
-              <!-- Avatar Circle (Click to toggle) -->
-              <div 
-                class="avatar-circle" 
-                @click.stop="isDropdownOpen = !isDropdownOpen"
-                :class="{ active: isDropdownOpen }"
-              >
-                {{ auth.user.username.charAt(0).toUpperCase() }}
-              </div>
-
-              <!-- Dropdown Menu -->
-              <Transition name="dropdown">
-                <div v-if="isDropdownOpen" class="dropdown-menu card">
-                  <RouterLink to="/profile" class="dropdown-item" @click="isDropdownOpen = false">
-                    <span class="item-icon">👤</span> My Profile
-                  </RouterLink>
-                  <RouterLink to="/settings" class="dropdown-item" @click="isDropdownOpen = false">
-                    <span class="item-icon">⚙️</span> Settings
-                  </RouterLink>
-                  <div class="divider"></div>
-                  <button class="dropdown-item logout-btn" @click="handleLogout">
-                    <span class="item-icon">🚪</span> Logout
-                  </button>
-                </div>
-              </Transition>
-            </div>
+          <button v-if="auth.user" @click="handleLogout" class="btn btn-ghost btn-sm">
+            🚪 Logout
+          </button>
+          <template v-else>
+            <RouterLink to="/login" class="btn btn-ghost btn-sm">Login</RouterLink>
+            <RouterLink to="/register" class="btn btn-primary btn-sm">Sign Up</RouterLink>
           </template>
-          
-          <RouterLink v-else to="/login" class="btn btn-primary btn-sm">Login</RouterLink>
         </div>
       </div>
     </header>
