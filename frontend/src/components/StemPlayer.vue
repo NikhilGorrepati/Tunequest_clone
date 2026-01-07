@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { Howl, Howler } from 'howler'
 
 const props = defineProps({
@@ -127,6 +127,35 @@ const stopPlayback = () => {
 const togglePlay = () => isPlaying.value ? stopPlayback() : startPlayback()
 
 onMounted(() => initializeAudio())
+
+// Watch for song changes and reinitialize audio
+watch(() => props.song.stems, (newStems, oldStems) => {
+  // Check if stems actually changed (compare URLs)
+  const stemsChanged = stems.some(stem => newStems?.[stem] !== oldStems?.[stem])
+  
+  if (stemsChanged) {
+    console.log('Song changed, reinitializing audio...')
+    // Stop current playback
+    stopPlayback()
+    
+    // Unload old audio
+    stems.forEach(s => {
+      if (players[s]) {
+        players[s].unload()
+        delete players[s]
+      }
+    })
+    
+    // Reset state
+    isLoading.value = true
+    activeTab.value = 'All'
+    currentTime.value = 0
+    
+    // Reinitialize with new song
+    initializeAudio()
+  }
+}, { deep: true })
+
 onUnmounted(() => {
   stopPlayback()
   stems.forEach(s => players[s]?.unload())
@@ -168,8 +197,6 @@ onUnmounted(() => {
 
     <!-- Controls Row -->
     <div class="player-controls">
-      <button class="reset-btn" @click="stopPlayback" title="Reset">🔄</button>
-      
       <button @click="togglePlay" class="main-play-btn" :class="{ playing: isPlaying }" :disabled="isLoading">
         <span v-if="!isPlaying">▶</span>
         <span v-else>⏸</span>
@@ -182,15 +209,6 @@ onUnmounted(() => {
         </div>
         <span class="time-label">{{ currentRules.d }}s</span>
       </div>
-    </div>
-
-    <div class="footer-status">
-      <p class="status-text">
-        Mode: <b :style="{ color: activeTab === 'All' ? 'var(--accent)' : 'white' }">
-          {{ activeTab === 'All' ? 'Full Band' : 'Solo ' + activeTab }}
-        </b>
-      </p>
-      <div class="badge-set">{{ currentRules.d }}s Duration</div>
     </div>
   </div>
 </template>
@@ -302,16 +320,6 @@ onUnmounted(() => {
 }
 
 .main-play-btn:disabled { opacity: 0.5; cursor: wait; }
-
-.reset-btn {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border);
-  color: white;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  cursor: pointer;
-}
 
 .time-info {
   flex: 1;

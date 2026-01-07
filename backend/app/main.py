@@ -68,12 +68,17 @@ async def check_game_timeouts():
                             try:
                                 song_obj = await Song.get(next_song["song_id"])
                                 stems = {}
+                                song_info = {}
                                 if song_obj and song_obj.stems:
                                     stems = {
                                         "vocals": song_obj.stems.vocals,
                                         "drums": song_obj.stems.drums,
                                         "bass": song_obj.stems.bass,
                                         "other": song_obj.stems.other,
+                                    }
+                                    song_info = {
+                                        "title": song_obj.title,
+                                        "artist": song_obj.artist
                                     }
 
                                 # Broadcast payload nested correctly
@@ -84,6 +89,7 @@ async def check_game_timeouts():
                                             "song_index": room.current_song_index,
                                             "total_songs": len(room.songs),
                                             "stems": stems,
+                                            "song_info": song_info,
                                             "room": room.to_dict(),
                                             "song_id": next_song["song_id"]
                                         }

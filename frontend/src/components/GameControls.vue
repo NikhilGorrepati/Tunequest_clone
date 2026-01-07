@@ -22,7 +22,6 @@ const searchQuery = ref('')
 const guesses = ref([])
 const maxGuesses = 6
 const gameStatus = ref('playing') 
-const showHint = ref(false) // Toggle for the hint modal
 
 // --- Fuzzy Search Engine ---
 let fuse = null
@@ -64,18 +63,6 @@ const calculateFinalScore = (won, guessCount, timeTakenSeconds) => {
   const finalScore = (basePotential * multiplier) - timePenalty
   return Math.max(finalScore, 100) 
 }
-
-/**
- * Hint Progression Logic:
- * Reveal more info as the user fails more attempts
- */
-const currentHint = computed(() => {
-  if (guesses.value.length < 2) return "Clue locked. Make 2 attempts to reveal the artist."
-  if (guesses.value.length < 4) return `Artist Clue: The first name starts with "${props.correctArtist?.charAt(0)}..."`
-  return `Lyric Snippet: "${props.lyrics || 'No lyrics segment available for this track.'}"`
-})
-
-const canUnlockHint = computed(() => guesses.value.length >= 2)
 
 const handleGuess = (song) => {
   if (gameStatus.value !== 'playing') return
@@ -176,7 +163,9 @@ const saveStats = async (won) => {
       
       <!-- Suggestions Dropdown (appears below active input) -->
       <Transition name="slide-down">
-        <div v-if="filteredSongs.length && gameStatus === 'playing'" class="suggestions-dropdown">
+        <div v-if="filteredSongs.length && gameStatus === 'playing'" 
+             class="suggestions-dropdown"
+             :style="{ top: `${guesses.length * 66 + 62}px` }">
           <ul class="suggestions">
             <li v-for="song in filteredSongs" :key="song.id" @click="handleGuess(song)">
               <div class="s-info">
@@ -196,36 +185,7 @@ const saveStats = async (won) => {
       <div v-else-if="gameStatus === 'lost'" class="result-box lose">💀 Out of tries. It was "{{ correctTitle }}"</div>
     </Transition>
 
-    <!-- Hint Trigger -->
-    <div class="hint-trigger-area" v-if="gameStatus === 'playing'">
-      <button class="hint-link" @click="showHint = true">
-        <span class="icon">❔</span> Need a hint?
-      </button>
 
-      <!-- HINT MODAL OVERLAY -->
-      <Transition name="fade">
-        <div v-if="showHint" class="hint-overlay" @click.self="showHint = false">
-          <div class="hint-card card">
-            <div class="card-pad">
-              <div class="hint-header flex-between mb-4">
-                <h3 class="hint-title">Musical Clue</h3>
-                <button class="close-hint" @click="showHint = false">✕</button>
-              </div>
-              
-              <div v-if="canUnlockHint" class="hint-content">
-                <p class="hint-text">{{ currentHint }}</p>
-                <p class="hint-footer">Hints help you maintain your daily streak!</p>
-              </div>
-              
-              <div v-else class="hint-locked">
-                <span class="lock-emoji">🔒</span>
-                <p>Locked! Solve 2 attempts to reveal the first clue.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </Transition>
-    </div>
   </div>
 </template>
 
@@ -264,6 +224,7 @@ const saveStats = async (won) => {
   flex-direction: column;
   gap: 12px;
   margin-bottom: 30px;
+  position: relative;
 }
 
 .attempt-slot {
@@ -337,70 +298,22 @@ const saveStats = async (won) => {
 }
 
 .suggestions-dropdown {
-  margin-top: 10px;
-  width: 100%;
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 9999;
+  margin-top: 0;
 }
 
-.hint-trigger-area {
-  display: flex;
-  justify-content: center;
-  margin-top: 15px;
-}
-
-.hint-link {
-  background: none;
-  border: none;
-  color: var(--accent);
-  cursor: pointer;
-  font-size: 0.95rem;
-  font-weight: 700;
-  opacity: 0.8;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.hint-link:hover { opacity: 1; text-decoration: underline; }
-
-/* Hint Modal Overlay Styles */
-.hint-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(5px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 2000;
-  padding: 20px;
-}
-
-.hint-card {
-  width: 100%;
-  max-width: 400px;
-  background: #111536;
-  border: 1px solid var(--accent);
-  box-shadow: 0 0 40px rgba(56, 189, 248, 0.3);
-  animation: modalIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-
-.hint-title { margin: 0; color: var(--accent); font-weight: 900; }
-.close-hint { background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; }
-
-.hint-content { text-align: center; padding: 15px 0; }
-.hint-text { font-size: 1.1rem; line-height: 1.6; font-weight: 600; color: #fff; }
-.hint-footer { font-size: 0.75rem; color: var(--muted); margin-top: 15px; font-style: italic; }
-
-.hint-locked { text-align: center; padding: 20px 0; opacity: 0.6; }
-.lock-emoji { font-size: 2rem; display: block; margin-bottom: 10px; }
-
+/* Suggestions Styles */
 .suggestions {
   background: #1a1a1a;
   border: 1px solid var(--border);
   border-radius: 12px;
-  margin-top: 10px;
   list-style: none;
   padding: 0;
   overflow: hidden;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.5);
 }
 
 .suggestions li {
@@ -430,12 +343,4 @@ const saveStats = async (won) => {
 /* Animations */
 .slide-down-enter-active, .slide-down-leave-active { transition: all 0.3s ease; }
 .slide-down-enter-from, .slide-down-leave-to { opacity: 0; transform: translateY(-20px); }
-
-.fade-enter-active, .fade-leave-active { transition: opacity 0.3s; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
-
-@keyframes modalIn {
-  from { transform: scale(0.9); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
-}
 </style>
