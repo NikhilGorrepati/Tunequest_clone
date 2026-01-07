@@ -297,8 +297,41 @@ onMounted(async () => {
 .chart-card { margin-top: 20px; }
 
 @media (max-width: 800px) {
-  .user-info-wrapper { flex-direction: column; text-align: center; }
+  .user-info-wrapper { 
+    flex-direction: column; 
+    text-align: center;
+    align-items: center;
+  }
   .user-actions { margin: 20px 0 0 0; }
   .summary-grid { grid-template-columns: repeat(2, 1fr); }
+  .user-name { font-size: 2rem; }
+  .user-avatar-large {
+    width: 80px;
+    height: 80px;
+    font-size: 2.5rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .user-name { font-size: 1.6rem; }
+  .user-avatar-large {
+    width: 70px;
+    height: 70px;
+    font-size: 2rem;
+  }
+  .rank-badge {
+    font-size: 0.65rem;
+    padding: 3px 10px;
+  }
+  .summary-grid { 
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .stat-card {
+    padding: 20px 16px;
+  }
+  .stat-value { font-size: 2rem; }
+  .stat-label { font-size: 0.85rem; }
+  .section-title { font-size: 0.9rem; }
 }
 </style>

@@ -96,4 +96,39 @@ const playDay = (id) => { console.log(`Playing Day ${id}`) }
 .status-icon.unsolved { border: 1px solid var(--danger); color: var(--danger); opacity: 0.5; }
 .day-title { font-size: 1.5rem; font-weight: 900; margin: 0; }
 .attempts-text { font-size: 0.85rem; color: var(--muted); margin-top: 10px; display: block; }
+
+@media (max-width: 768px) {
+  .archive-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  .main-title {
+    font-size: 2.2rem;
+  }
+  .subtitle {
+    font-size: 1rem;
+  }
+  .filter-bar {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .search-box {
+    width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .archive-grid {
+    grid-template-columns: 1fr;
+  }
+  .main-title {
+    font-size: 1.8rem;
+  }
+  .archive-card {
+    padding: 16px;
+  }
+  .day-title {
+    font-size: 1.2rem;
+  }
+}
 </style>

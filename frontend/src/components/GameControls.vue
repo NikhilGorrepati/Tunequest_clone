@@ -181,7 +181,7 @@ const saveStats = async (won) => {
 
     <!-- Status Messages -->
     <Transition name="fade">
-      <div v-if="gameStatus === 'won'" class="result-box win">🎉 Correct! You're a maestro.</div>
+      <div v-if="gameStatus === 'won'" class="result-box win">🎉 Congratulations! You guessed it right.</div>
       <div v-else-if="gameStatus === 'lost'" class="result-box lose">💀 Out of tries. It was "{{ correctTitle }}"</div>
     </Transition>
 
@@ -346,4 +346,63 @@ const saveStats = async (won) => {
 /* Animations */
 .slide-down-enter-active, .slide-down-leave-active { transition: all 0.3s ease; }
 .slide-down-enter-from, .slide-down-leave-to { opacity: 0; transform: translateY(-20px); }
+
+@media (max-width: 768px) {
+  .attempts-container {
+    padding: 20px;
+  }
+  .section-title {
+    font-size: 0.9rem;
+  }
+  .attempt-slot {
+    height: 48px;
+    padding: 0 16px;
+  }
+  .g-title {
+    font-size: 0.9rem;
+  }
+  .g-artist {
+    font-size: 0.75rem;
+  }
+  .inline-search-input {
+    font-size: 0.9rem;
+    padding: 0 16px;
+  }
+}
+
+@media (max-width: 520px) {
+  .attempts-container {
+    padding: 16px;
+  }
+  .section-title {
+    font-size: 0.85rem;
+  }
+  .timer {
+    font-size: 0.85rem;
+  }
+  .attempt-slot {
+    height: 44px;
+    padding: 0 12px;
+    font-size: 0.85rem;
+  }
+  .g-title {
+    font-size: 0.85rem;
+  }
+  .g-artist {
+    font-size: 0.7rem;
+  }
+  .inline-search-input {
+    font-size: 0.85rem;
+    padding: 0 12px;
+  }
+  .suggestions li {
+    padding: 12px 16px;
+  }
+  .s-title {
+    font-size: 0.9rem;
+  }
+  .s-artist {
+    font-size: 0.75rem;
+  }
+}
 </style>

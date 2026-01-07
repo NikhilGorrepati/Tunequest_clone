@@ -325,12 +325,51 @@ onMounted(() => {
 }
 
 /* Mobile Responsiveness */
-@media (max-width: 520px) {
-  .main-title {
-    font-size: 2rem;
-  }
+@media (max-width: 768px) {
   .game-page {
     padding: 20px 15px;
+  }
+  .content-wrapper {
+    max-width: 100%;
+    gap: 20px;
+  }
+  .main-title {
+    font-size: 2.2rem;
+  }
+  .subtitle {
+    font-size: 1rem;
+  }
+  .already-played-card {
+    padding: 40px 24px;
+  }
+  .already-played-title {
+    font-size: 1.8rem;
+  }
+  .stats-summary {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
+@media (max-width: 520px) {
+  .main-title {
+    font-size: 1.8rem;
+  }
+  .challenge-badge {
+    font-size: 0.75rem;
+    padding: 5px 12px;
+  }
+  .already-played-card {
+    padding: 30px 20px;
+  }
+  .already-played-title {
+    font-size: 1.5rem;
+  }
+  .stat-label {
+    font-size: 0.75rem;
+  }
+  .stat-value {
+    font-size: 0.95rem;
   }
 }
 </style>

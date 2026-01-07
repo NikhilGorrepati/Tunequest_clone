@@ -1154,4 +1154,87 @@ onUnmounted(() => {
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 768px) {
+  .room-header-large {
+    padding: 16px 0;
+  }
+  .room-title {
+    font-size: 2rem;
+  }
+  .header-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .btn-lg {
+    padding: 10px 16px;
+    font-size: 0.9rem;
+  }
+  .code-box {
+    font-size: 2.5rem;
+    padding: 16px 24px;
+  }
+  .section-heading {
+    font-size: 1rem;
+  }
+  .player-slot {
+    padding: 12px;
+  }
+  .main-title {
+    font-size: 1.8rem;
+  }
+  .subtitle {
+    font-size: 0.95rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .room-title {
+    font-size: 1.5rem;
+  }
+  .btn-lg {
+    padding: 8px 12px;
+    font-size: 0.8rem;
+  }
+  .code-box {
+    font-size: 2rem;
+    padding: 12px 20px;
+  }
+  .copy-icon-btn {
+    padding: 8px 12px;
+    font-size: 0.8rem;
+  }
+  .mode-tile h4 {
+    font-size: 1rem;
+  }
+  .mode-tile p {
+    font-size: 0.85rem;
+  }
+  .p-name {
+    font-size: 0.9rem;
+  }
+  .main-title {
+    font-size: 1.5rem;
+  }
+  .challenge-badge {
+    font-size: 0.75rem;
+    padding: 4px 10px;
+  }
+  .attempt-slot {
+    height: 48px;
+    font-size: 0.9rem;
+  }
+  .inline-search-input {
+    font-size: 0.9rem;
+  }
+  .final-player-row {
+    padding: 12px;
+  }
+  .final-name {
+    font-size: 1rem;
+  }
+  .score-val {
+    font-size: 1.3rem;
+  }
+}
 </style>
