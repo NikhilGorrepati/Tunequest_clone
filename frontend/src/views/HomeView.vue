@@ -1,8 +1,18 @@
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import StemPlayer from '../components/StemPlayer.vue'
 import GameControls from '../components/GameControls.vue'
 import { useAuthStore } from '../stores/auth'
+
+
+
+const route = useRoute()
+
+const archiveDate = computed(() => {
+  const d = route.params.date
+  return typeof d === 'string' && d.length ? d : null
+})
 
 // --- State ---
 const auth = useAuthStore()
@@ -21,35 +31,55 @@ const currentDate = computed(() => {
   return new Date().toLocaleDateString('en-US', {
     month: 'long',
     day: 'numeric',
-    year: 'numeric'
+    year: 'numeric',
   })
 })
 
+
 // --- Methods ---
+
+
+
+
 const handleStartTimer = () => {
   if (!startTime.value) {
     startTime.value = Date.now()
   }
 }
 
+const resetGameState = () => {
+  dailySong.value = null
+  error.value = null
+  alreadyPlayed.value = false
+  playedStats.value = null
+  startTime.value = null
+  guessHistoryCount.value = 0
+}
+
 const fetchSong = async () => {
   try {
     isLoading.value = true
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+    resetGameState()
 
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
     const headers = {}
     if (auth.token) {
       headers['Authorization'] = `Bearer ${auth.token}`
     }
 
-    const response = await fetch(`${apiUrl}/daily-song`, { headers })
 
-    if (!response.ok) throw new Error('Failed to connect to backend')
+    const endpoint = archiveDate.value
+      ? `${apiUrl}/daily-song/${archiveDate.value}`
+      : `${apiUrl}/daily-song`
+
+    console.log('Fetching:', endpoint)
+
+    const response = await fetch(endpoint, { headers })
+    if (!response.ok) throw new Error('Failed to fetch song')
 
     const data = await response.json()
 
-    // Check if user already played today
-    if (data.already_played) {
+    if (!archiveDate.value && data.already_played) {
       alreadyPlayed.value = true
       playedStats.value = data
     } else {
@@ -57,11 +87,12 @@ const fetchSong = async () => {
     }
   } catch (err) {
     console.error(err)
-    error.value = 'Could not load the daily song. Ensure the backend is running.'
+    error.value = 'Could not load the song'
   } finally {
     isLoading.value = false
   }
 }
+
 
 const onGameOver = (isWin) => {
   console.log(`🎯 Game Over! User ${isWin ? 'Won' : 'Lost'}`)
@@ -76,6 +107,13 @@ const todayKey = computed(() => {
 })
 
 
+
+watch(
+  () => route.params.date,
+  () => {
+    fetchSong()
+  },
+)
 
 onMounted(() => {
   fetchSong()
@@ -105,7 +143,9 @@ onMounted(() => {
         <div class="stats-summary">
           <div class="stat-item">
             <div class="stat-label">Song</div>
-            <div class="stat-value">{{ playedStats.song_title }} - {{ playedStats.song_artist }}</div>
+            <div class="stat-value">
+              {{ playedStats.song_title }} - {{ playedStats.song_artist }}
+            </div>
           </div>
           <div class="stat-item">
             <div class="stat-label">Result</div>
@@ -130,8 +170,10 @@ onMounted(() => {
       <!-- Header Section -->
       <header class="game-header">
         <div class="challenge-badge">
-          Daily Challenge #42 • {{ currentDate }}
+          <span v-if="archiveDate">Archive • {{ archiveDate }}</span>
+          <span v-else>Daily Challenge • {{ currentDate }}</span>
         </div>
+
         <h1 class="main-title">Guess the Song in 6 Tries</h1>
         <p class="subtitle">Listen to the audio stems and make your guess</p>
       </header>
@@ -153,11 +195,10 @@ onMounted(() => {
           :correctArtist="dailySong.artist"
           :lyrics="dailySong.lyrics_segment"
           :startTime="startTime"
-          :challengeDate="todayKey"
-          mode="daily"
+          :challengeDate="archiveDate || todayKey"
+          :mode="archiveDate ? 'archive' : 'daily'"
           @guess-made="(count) => (guessHistoryCount = count)"
           @game-over="onGameOver"
-
         />
       </section>
 
@@ -220,7 +261,8 @@ onMounted(() => {
 }
 
 /* Section Transitions */
-.player-section, .controls-section {
+.player-section,
+.controls-section {
   width: 100%;
   animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -330,11 +372,21 @@ onMounted(() => {
   margin: 0 auto 15px;
 }
 
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 @keyframes slideUp {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* Mobile Responsiveness */
@@ -342,22 +394,28 @@ onMounted(() => {
   .game-page {
     padding: 20px 15px;
   }
+
   .content-wrapper {
     max-width: 100%;
     gap: 20px;
   }
+
   .main-title {
     font-size: 2.2rem;
   }
+
   .subtitle {
     font-size: 1rem;
   }
+
   .already-played-card {
     padding: 40px 24px;
   }
+
   .already-played-title {
     font-size: 1.8rem;
   }
+
   .stats-summary {
     grid-template-columns: 1fr;
     gap: 16px;
@@ -368,19 +426,24 @@ onMounted(() => {
   .main-title {
     font-size: 1.8rem;
   }
+
   .challenge-badge {
     font-size: 0.75rem;
     padding: 5px 12px;
   }
+
   .already-played-card {
     padding: 30px 20px;
   }
+
   .already-played-title {
     font-size: 1.5rem;
   }
+
   .stat-label {
     font-size: 0.75rem;
   }
+
   .stat-value {
     font-size: 0.95rem;
   }
