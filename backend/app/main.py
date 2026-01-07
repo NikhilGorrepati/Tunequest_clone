@@ -4,14 +4,18 @@ from fastapi.security import OAuth2PasswordRequestForm
 from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from app.db import init_db
-from app.models import Song, User, GameStats, UserRegister
+from app.models import Song, User, GameStats, UserRegister, DailySchedule
 from app.auth import get_password_hash, verify_password, create_access_token, get_current_user, get_current_user_optional
 from app.multiplayer import manager
-from datetime import datetime, timedelta
-from typing import List
+from datetime import datetime, timedelta, date as date_type
+from typing import List, Optional
 from pydantic import BaseModel
 import json
 import asyncio
+import re
+import random
+
+
 
 load_dotenv()
 
@@ -411,3 +415,63 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                 "type": "PLAYER_DISCONNECTED",
                 "payload": {"player_id": player_id, "room": room.to_dict()}
             }, room.code)
+
+
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+def parse_yyyy_mm_dd(date_str: str) -> date_type:
+    """
+    Parse a YYYY-MM-DD string into a date object.
+    Raises HTTPException(400) on invalid format.
+    """
+    if not DATE_RE.match(date_str):
+        raise HTTPException(status_code=400, detail="Invalid date format. Use YYYY-MM-DD.")
+    try:
+        return datetime.strptime(date_str, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid date value.")
+
+def date_to_key(d: date_type) -> str:
+    """Format a date as YYYY-MM-DD."""
+    return d.strftime("%Y-%m-%d")
+
+def seeded_pick_song(songs: list[Song], d: date_type) -> Song:
+    """
+    Deterministically pick a song from a list based on a date.
+    This keeps behavior similar to your current seed logic, but works for any date.
+    """
+    seed = int(d.strftime("%Y%m%d"))
+    rng = random.Random(seed)
+    return rng.choice(songs)
+
+async def get_or_create_daily_song(date_str: str) -> Song:
+    """
+    Return the Song for a given YYYY-MM-DD date. Uses DailySchedule for stability.
+    If schedule doesn't exist, creates it deterministically and persists it.
+    """
+    d = parse_yyyy_mm_dd(date_str)
+
+    # 1) Try to find an existing schedule
+    schedule = await DailySchedule.find_one(DailySchedule.date == date_str)
+    if schedule:
+        song = await schedule.song_id.fetch()
+        if song:
+            return song
+        # If linked song is missing (deleted), fall through and regenerate.
+
+    # 2) Create schedule if missing or broken
+    songs = await Song.find_all().to_list()
+    if not songs:
+        raise HTTPException(status_code=404, detail="No songs in database")
+
+    chosen = seeded_pick_song(songs, d)
+
+    if schedule:
+        # repair existing schedule doc
+        schedule.song_id = chosen
+        await schedule.save()
+    else:
+        schedule = DailySchedule(date=date_str, song_id=chosen, mode="standard")
+        await schedule.insert()
+
+    return chosen
