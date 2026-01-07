@@ -7,9 +7,11 @@ import Fuse from 'fuse.js'
 const props = defineProps({
   correctSongId: String,
   correctTitle: String,
-  correctArtist: String, // Added for hint logic
-  lyrics: String,        // Added for hint logic
-  startTime: Number 
+  correctArtist: String,
+  lyrics: String,
+  startTime: Number,
+  challengeDate: { type: String, default: null }, // YYYY-MM-DD
+  mode: { type: String, default: 'daily' }, // 'daily' | 'archive'
 })
 
 const emit = defineEmits(['game-over', 'guess-made'])
@@ -21,15 +23,15 @@ const songStore = useSongStore()
 const searchQuery = ref('')
 const guesses = ref([])
 const maxGuesses = 6
-const gameStatus = ref('playing') 
+const gameStatus = ref('playing')
 
 // --- Fuzzy Search Engine ---
 let fuse = null
 const fuseOptions = {
   keys: ['title', 'artist'],
-  threshold: 0.4, 
+  threshold: 0.4,
   distance: 100,
-  ignoreLocation: true
+  ignoreLocation: true,
 }
 
 const initFuse = (list) => {
@@ -43,14 +45,18 @@ onMounted(async () => {
   initFuse(songStore.songTitles)
 })
 
-watch(() => songStore.songTitles, (newList) => {
-  initFuse(newList)
-}, { deep: true })
+watch(
+  () => songStore.songTitles,
+  (newList) => {
+    initFuse(newList)
+  },
+  { deep: true },
+)
 
 const filteredSongs = computed(() => {
   if (searchQuery.value.length < 2 || !fuse) return []
   const results = fuse.search(searchQuery.value)
-  return results.map(r => r.item).slice(0, 5)
+  return results.map((r) => r.item).slice(0, 5)
 })
 
 // --- Logic ---
@@ -58,25 +64,25 @@ const filteredSongs = computed(() => {
 const calculateFinalScore = (won, guessCount, timeTakenSeconds) => {
   if (!won) return 0
   const basePotential = 1000
-  const multiplier = (maxGuesses - guessCount + 1)
-  const timePenalty = Math.min(Math.round(timeTakenSeconds * 5), 300) 
-  const finalScore = (basePotential * multiplier) - timePenalty
-  return Math.max(finalScore, 100) 
+  const multiplier = maxGuesses - guessCount + 1
+  const timePenalty = Math.min(Math.round(timeTakenSeconds * 5), 300)
+  const finalScore = basePotential * multiplier - timePenalty
+  return Math.max(finalScore, 100)
 }
 
 const handleGuess = (song) => {
   if (gameStatus.value !== 'playing') return
 
   const isCorrect = song.id === props.correctSongId
-  
+
   guesses.value.push({
     title: song.title,
     artist: song.artist,
-    status: isCorrect ? 'correct' : 'wrong'
+    status: isCorrect ? 'correct' : 'wrong',
   })
 
   emit('guess-made', guesses.value.length)
-  searchQuery.value = '' 
+  searchQuery.value = ''
 
   if (isCorrect) {
     gameStatus.value = 'won'
@@ -100,23 +106,27 @@ const saveStats = async (won) => {
   const timeTaken = props.startTime ? (Date.now() - props.startTime) / 1000 : 0
   const score = calculateFinalScore(won, guesses.value.length, timeTaken)
   const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
-  
+
   try {
     await fetch(`${apiUrl}/game/submit`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${auth.token}`
+        Authorization: `Bearer ${auth.token}`,
       },
       body: JSON.stringify({
         song_id: props.correctSongId,
         time_taken: timeTaken,
-        guesses: guesses.value.map(g => g.title),
+        guesses: guesses.value.map((g) => g.title),
         solved: won,
-        score: score
-      })
+        score: score,
+        challenge_date: props.challengeDate,
+        mode: props.mode,
+      }),
     })
-  } catch (err) { console.error("Failed to save stats:", err) }
+  } catch (err) {
+    console.error('Failed to save stats:', err)
+  }
 }
 </script>
 
@@ -128,44 +138,53 @@ const saveStats = async (won) => {
         ⏱️ {{ ((Date.now() - props.startTime) / 1000).toFixed(1) }}s
       </div>
     </header>
-    
+
     <!-- 6 Fixed Slots -->
     <div class="attempts-list">
-      <div v-for="n in 6" :key="n" 
-           class="attempt-slot" 
-           :class="[
-             guesses[n-1] ? guesses[n-1].status : 
-             (n === guesses.length + 1 && gameStatus === 'playing') ? 'active-input' : 
-             'empty'
-           ]">
-        
+      <div
+        v-for="n in 6"
+        :key="n"
+        class="attempt-slot"
+        :class="[
+          guesses[n - 1]
+            ? guesses[n - 1].status
+            : n === guesses.length + 1 && gameStatus === 'playing'
+              ? 'active-input'
+              : 'empty',
+        ]"
+      >
         <!-- Previous Guess -->
-        <div v-if="guesses[n-1]" class="guess-content">
-          <span class="g-title">{{ guesses[n-1].title }}</span>
-          <span class="g-artist">{{ guesses[n-1].artist }}</span>
-          <span class="g-icon">{{ guesses[n-1].status === 'correct' ? '✓' : '✕' }}</span>
+        <div v-if="guesses[n - 1]" class="guess-content">
+          <span class="g-title">{{ guesses[n - 1].title }}</span>
+          <span class="g-artist">{{ guesses[n - 1].artist }}</span>
+          <span class="g-icon">{{ guesses[n - 1].status === 'correct' ? '✓' : '✕' }}</span>
         </div>
-        
+
         <!-- Active Search Input -->
-        <div v-else-if="n === guesses.length + 1 && gameStatus === 'playing'" class="search-input-wrapper">
-          <input 
-            v-model="searchQuery" 
-            placeholder="Search song or artist..." 
+        <div
+          v-else-if="n === guesses.length + 1 && gameStatus === 'playing'"
+          class="search-input-wrapper"
+        >
+          <input
+            v-model="searchQuery"
+            placeholder="Search song or artist..."
             class="inline-search-input"
             @keyup.enter="handleEnter"
             autofocus
           />
         </div>
-        
+
         <!-- Empty Slot -->
         <span v-else class="placeholder">Attempt {{ n }}</span>
       </div>
-      
+
       <!-- Suggestions Dropdown (appears below active input) -->
       <Transition name="slide-down">
-        <div v-if="filteredSongs.length && gameStatus === 'playing'" 
-             class="suggestions-dropdown"
-             :style="{ top: `${guesses.length * 66 + 62}px` }">
+        <div
+          v-if="filteredSongs.length && gameStatus === 'playing'"
+          class="suggestions-dropdown"
+          :style="{ top: `${guesses.length * 66 + 62}px` }"
+        >
           <ul class="suggestions">
             <li v-for="song in filteredSongs" :key="song.id" @click="handleGuess(song)">
               <div class="s-info">
@@ -182,10 +201,10 @@ const saveStats = async (won) => {
     <!-- Status Messages -->
     <Transition name="fade">
       <div v-if="gameStatus === 'won'" class="result-box win">🎉 Correct! You're a maestro.</div>
-      <div v-else-if="gameStatus === 'lost'" class="result-box lose">💀 Out of tries. It was "{{ correctTitle }}"</div>
+      <div v-else-if="gameStatus === 'lost'" class="result-box lose">
+        💀 Out of tries. It was "{{ correctTitle }}"
+      </div>
     </Transition>
-
-
   </div>
 </template>
 
@@ -265,9 +284,21 @@ const saveStats = async (won) => {
   align-items: center;
 }
 
-.g-title { font-weight: 900; flex: 1; }
-.g-artist { font-size: 0.8rem; opacity: 0.7; margin-left: 10px; }
-.g-icon { margin-left: auto; font-weight: 900; }
+.g-title {
+  font-weight: 900;
+  flex: 1;
+}
+
+.g-artist {
+  font-size: 0.8rem;
+  opacity: 0.7;
+  margin-left: 10px;
+}
+
+.g-icon {
+  margin-left: auto;
+  font-weight: 900;
+}
 
 .placeholder {
   opacity: 0.3;
@@ -313,22 +344,32 @@ const saveStats = async (won) => {
   list-style: none;
   padding: 0;
   overflow: hidden;
-  box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
 }
 
 .suggestions li {
   padding: 15px 20px;
   cursor: pointer;
-  border-bottom: 1px solid rgba(255,255,255,0.05);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
 
-.suggestions li:hover { background: var(--primary); color: white; }
+.suggestions li:hover {
+  background: var(--primary);
+  color: white;
+}
 
-.s-title { font-weight: 800; }
-.s-artist { font-size: 0.8rem; opacity: 0.6; display: block; }
+.s-title {
+  font-weight: 800;
+}
+
+.s-artist {
+  font-size: 0.8rem;
+  opacity: 0.6;
+  display: block;
+}
 
 .result-box {
   text-align: center;
@@ -337,10 +378,28 @@ const saveStats = async (won) => {
   font-weight: 800;
   margin-bottom: 20px;
 }
-.result-box.win { background: rgba(74, 222, 128, 0.1); color: var(--success); border: 1px solid var(--success); }
-.result-box.lose { background: rgba(231, 76, 60, 0.1); color: var(--danger); border: 1px solid var(--danger); }
+
+.result-box.win {
+  background: rgba(74, 222, 128, 0.1);
+  color: var(--success);
+  border: 1px solid var(--success);
+}
+
+.result-box.lose {
+  background: rgba(231, 76, 60, 0.1);
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
 
 /* Animations */
-.slide-down-enter-active, .slide-down-leave-active { transition: all 0.3s ease; }
-.slide-down-enter-from, .slide-down-leave-to { opacity: 0; transform: translateY(-20px); }
+.slide-down-enter-active,
+.slide-down-leave-active {
+  transition: all 0.3s ease;
+}
+
+.slide-down-enter-from,
+.slide-down-leave-to {
+  opacity: 0;
+  transform: translateY(-20px);
+}
 </style>
