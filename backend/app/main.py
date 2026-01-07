@@ -167,28 +167,24 @@ async def read_users_me(current_user: User = Depends(get_current_user)):
 
 @app.get("/daily-song")
 async def get_daily_song(current_user: User = Depends(get_current_user_optional)):
-    import random
-    songs = await Song.find_all().to_list()
-    if not songs:
-        return {"error": "No songs in database"}
-    
     today = datetime.utcnow().date()
-    seed = int(today.strftime("%Y%m%d"))
-    random.seed(seed)
-    daily_song = random.choice(songs)
-    
-    # Check if signed-in user has already played today
+    today_str = date_to_key(today)
+
+    # Stable daily song (persisted in DailySchedule)
+    daily_song = await get_or_create_daily_song(today_str)
+
+    # Existing behavior: if signed-in user already played today, return summary instead of song
     if current_user:
         today_start = datetime.combine(today, datetime.min.time())
         today_end = datetime.combine(today, datetime.max.time())
-        
+
         existing_play = await GameStats.find_one(
             GameStats.user_id.id == current_user.id,
             GameStats.song_id.id == daily_song.id,
             GameStats.date_played >= today_start,
             GameStats.date_played <= today_end
         )
-        
+
         if existing_play:
             return {
                 "already_played": True,
@@ -198,8 +194,9 @@ async def get_daily_song(current_user: User = Depends(get_current_user_optional)
                 "score": existing_play.score,
                 "guesses": len(existing_play.guesses)
             }
-    
+
     return daily_song
+
 
 @app.get("/songs/titles")
 async def get_song_titles():
