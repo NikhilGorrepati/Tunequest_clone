@@ -99,23 +99,23 @@ onMounted(() => {
         <!-- Tabbed Navigation Center -->
         <nav class="nav-tabs">
           <RouterLink to="/" class="tab-link">
-            <span class="icon">🏠</span> Daily
+            <span class="icon"></span> Daily
           </RouterLink>
           <RouterLink to="/archive" class="tab-link">
-            <span class="icon">📁</span> Archive
+            <span class="icon"></span> Archive
           </RouterLink>
           <RouterLink to="/profile" class="tab-link">
-            <span class="icon">🕒</span> History
+            <span class="icon"></span> History
           </RouterLink>
           <RouterLink to="/multiplayer" class="tab-link">
-            <span class="icon">👥</span> Multiplayer
+            <span class="icon"></span> Multiplayer
           </RouterLink>
         </nav>
 
         <!-- User Side - Logout Button -->
         <div class="user-side">
           <button v-if="auth.user" @click="handleLogout" class="btn btn-ghost btn-sm">
-            🚪 Logout
+            Logout
           </button>
           <template v-else>
             <RouterLink to="/login" class="btn btn-ghost btn-sm">Login</RouterLink>

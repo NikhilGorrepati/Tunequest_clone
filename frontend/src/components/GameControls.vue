@@ -125,7 +125,7 @@ const saveStats = async (won) => {
     <header class="attempts-header">
       <h3 class="section-title">Your Attempts ({{ guesses.length }}/6)</h3>
       <div v-if="props.startTime && gameStatus === 'playing'" class="timer">
-        ⏱️ {{ ((Date.now() - props.startTime) / 1000).toFixed(1) }}s
+        {{ ((Date.now() - props.startTime) / 1000).toFixed(1) }}s
       </div>
     </header>
     
@@ -143,7 +143,7 @@ const saveStats = async (won) => {
         <div v-if="guesses[n-1]" class="guess-content">
           <span class="g-title">{{ guesses[n-1].title }}</span>
           <span class="g-artist">{{ guesses[n-1].artist }}</span>
-          <span class="g-icon">{{ guesses[n-1].status === 'correct' ? '✓' : '✕' }}</span>
+          <span class="g-icon">{{ guesses[n-1].status === 'correct' ? 'Correct' : 'Wrong' }}</span>
         </div>
         
         <!-- Active Search Input -->

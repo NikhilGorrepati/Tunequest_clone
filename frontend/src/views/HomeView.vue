@@ -89,7 +89,6 @@ onMounted(() => {
     <!-- Already Played Today State -->
     <div v-else-if="alreadyPlayed" class="content-wrapper">
       <div class="already-played-card">
-        <div class="icon-large">✅</div>
         <h2 class="already-played-title">You've Already Played Today!</h2>
         <p class="already-played-subtitle">Come back tomorrow for a new challenge</p>
         
@@ -100,7 +99,7 @@ onMounted(() => {
           </div>
           <div class="stat-item">
             <div class="stat-label">Result</div>
-            <div class="stat-value">{{ playedStats.solved ? '✓ Solved' : '✗ Unsolved' }}</div>
+            <div class="stat-value">{{ playedStats.solved ? 'Solved' : 'Unsolved' }}</div>
           </div>
           <div class="stat-item">
             <div class="stat-label">Score</div>
@@ -162,6 +161,7 @@ onMounted(() => {
   min-height: calc(100vh - 80px); /* Adjust for header height */
   display: flex;
   justify-content: center;
+  align-items: center;
   padding: 40px 20px;
 }
 

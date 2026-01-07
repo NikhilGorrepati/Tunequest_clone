@@ -21,7 +21,7 @@
           <p class="label-tiny">Invite Code</p>
           <div class="code-display-group">
             <div class="code-box">{{ room.code }}</div>
-            <button class="copy-icon-btn" @click="copyRoomCode">📋</button>
+            <button class="copy-icon-btn" @click="copyRoomCode">Copy</button>
           </div>
           <p class="share-text">Share this code with your crew to start the quest</p>
         </div>
@@ -29,14 +29,14 @@
 
       <div class="lobby-grid">
         <section class="card card-pad">
-          <h3 class="section-heading">⚔️ Game Mode</h3>
+          <h3 class="section-heading">Game Mode</h3>
           <div class="mode-stack">
             <div 
               class="mode-tile competitive" 
               :class="{ active: room.game_mode === 'competitive', clickable: isHost }"
               @click="changeGameMode('competitive')"
             >
-              <div class="mode-icon">⚔️</div>
+              <div class="mode-icon"></div>
               <div class="mode-info">
                 <h4>Competitive</h4>
                 <p>Race against friends. First correct guess wins!</p>
@@ -47,7 +47,7 @@
               :class="{ active: room.game_mode === 'cooperative', clickable: isHost }"
               @click="changeGameMode('cooperative')"
             >
-              <div class="mode-icon">❤️</div>
+              <div class="mode-icon"></div>
               <div class="mode-info">
                 <h4>Co-op</h4>
                 <p>Combine your knowledge to solve the song.</p>
@@ -57,15 +57,15 @@
         </section>
 
         <section class="card card-pad">
-          <h3 class="section-heading">👥 Players ({{ room.players.length }}/8)</h3>
+          <h3 class="section-heading">Players ({{ room.players.length }}/8)</h3>
           <div class="player-slots-list">
             <div v-for="player in room.players" :key="player.player_id" class="player-slot active">
               <div class="p-avatar">{{ player.username.charAt(0).toUpperCase() }}</div>
               <div class="p-info">
-                <span class="p-name">{{ player.username }} <span v-if="player.player_id === room.host_id">👑</span></span>
+                <span class="p-name">{{ player.username }} <span v-if="player.player_id === room.host_id">[Host]</span></span>
                 <span class="p-status ready">Ready</span>
               </div>
-              <div class="p-check">✓</div>
+              <div class="p-check">Ready</div>
             </div>
             <div v-for="n in (8 - room.players.length)" :key="'empty'+n" class="player-slot empty">
               <div class="p-avatar">?</div>
@@ -89,13 +89,13 @@
         <!-- Game Header -->
         <header class="game-header">
           <div class="challenge-badge">
-            {{ room.game_mode === 'competitive' ? '⚔️ Competitive' : '❤️ Co-op' }} • Song {{ (room.current_song_index || 0) + 1 }}/5
+            {{ room.game_mode === 'competitive' ? 'Competitive' : 'Co-op' }} • Song {{ (room.current_song_index || 0) + 1 }}/5
           </div>
           <h1 class="main-title">Guess the Song in 6 Tries</h1>
           <p class="subtitle">Listen to the audio stems and make your guess</p>
           <div class="header-meta">
             <span class="timer-badge" :class="{ 'critical': timeRemaining < 30 }">
-              ⏱️ {{ formattedTime }}
+              {{ formattedTime }}
             </span>
           </div>
         </header>
@@ -136,7 +136,7 @@
                 <!-- Previous Guess -->
                 <div v-if="guessHistory[n-1]" class="guess-content">
                   <span class="g-title">{{ guessHistory[n-1].text }}</span>
-                  <span class="g-icon">{{ guessHistory[n-1].correct ? '✓' : '✕' }}</span>
+                  <span class="g-icon">{{ guessHistory[n-1].correct ? 'Correct' : 'Wrong' }}</span>
                 </div>
                 
                 <!-- Active Search Input -->
@@ -175,7 +175,7 @@
 
             <!-- Status Messages -->
             <Transition name="fade">
-              <div v-if="playerHasSolved" class="result-box win">🎉 Correct! Waiting for others...</div>
+              <div v-if="playerHasSolved" class="result-box win">Correct! Waiting for others...</div>
             </Transition>
           </div>
         </section>
@@ -188,7 +188,7 @@
               <div class="mini-avatar">{{ player.username.charAt(0).toUpperCase() }}</div>
               <div class="mini-info">
                 <span class="mini-name">{{ player.username }}</span>
-                <span class="mini-status">{{ player.solved ? '✓ Solved' : `${player.guesses_count}/6` }}</span>
+                <span class="mini-status">{{ player.solved ? 'Solved' : `${player.guesses_count}/6` }}</span>
               </div>
             </div>
           </div>
@@ -209,7 +209,7 @@
         <div v-for="(player, index) in sortedPlayers" :key="player.player_id" 
              class="final-player-row card" :class="{ 'is-winner': index === 0 }">
           <div class="final-rank">
-             <span v-if="index === 0" class="crown-icon">👑</span>
+             <span v-if="index === 0" class="crown-icon">#1</span>
              <span v-else>#{{ index + 1 }}</span>
           </div>
           <div class="final-avatar">{{ player.username.charAt(0).toUpperCase() }}</div>
@@ -229,21 +229,21 @@
         <div class="card-pad">
           <div class="team-stats">
             <div class="stat-box">
-              <div class="stat-icon">🎵</div>
+              <div class="stat-icon"></div>
               <div class="stat-content">
                 <h3 class="stat-value">{{ room.players.filter(p => p.solved).length }}/5</h3>
                 <p class="stat-label">Songs Solved</p>
               </div>
             </div>
             <div class="stat-box">
-              <div class="stat-icon">🎯</div>
+              <div class="stat-icon"></div>
               <div class="stat-content">
                 <h3 class="stat-value">{{ Math.max(...room.players.map(p => p.score || 0)) }}</h3>
                 <p class="stat-label">Team Score</p>
               </div>
             </div>
             <div class="stat-box">
-              <div class="stat-icon">👥</div>
+              <div class="stat-icon"></div>
               <div class="stat-content">
                 <h3 class="stat-value">{{ room.players.length }}</h3>
                 <p class="stat-label">Team Members</p>

@@ -23,7 +23,7 @@
     <!-- 2. MUSICAL RANK -->
     <section class="card achievement-card mt-8">
       <div class="card-pad">
-        <h3 class="section-title">🏆 Musical Rank</h3>
+        <h3 class="section-title">Level {{ level }}</h3>
         <div class="progress-container">
           <div class="flex-between mb-2">
             <span class="label">{{ currentXP }} / {{ nextLevelXP }} XP</span>
@@ -44,22 +44,22 @@
     <!-- Top Summary Row -->
     <div class="summary-grid">
       <div class="stat-card card">
-        <span class="stat-icon orange">🔥</span>
+        <span class="stat-icon orange"></span>
         <h2 class="stat-value">{{ currentStreak }}</h2>
         <p class="stat-label">Day Streak</p>
       </div>
       <div class="stat-card card">
-        <span class="stat-icon yellow">🏆</span>
+        <span class="stat-icon yellow"></span>
         <h2 class="stat-value">{{ history.filter(g => g.solved).length }}</h2>
         <p class="stat-label">Total Solved</p>
       </div>
       <div class="stat-card card">
-        <span class="stat-icon green">🎯</span>
+        <span class="stat-icon green"></span>
         <h2 class="stat-value">{{ winRate }}%</h2>
         <p class="stat-label">Win Rate</p>
       </div>
       <div class="stat-card card">
-        <span class="stat-icon blue">🕒</span>
+        <span class="stat-icon blue"></span>
         <h2 class="stat-value">{{ averageTime }}</h2>
         <p class="stat-label">Avg Time</p>
       </div>
@@ -68,7 +68,7 @@
     <!-- Re-using existing charts -->
     <section class="card chart-card">
       <div class="card-pad">
-        <h3 class="chart-title">📈 Score Trend</h3>
+        <h3 class="chart-title">Score Trend</h3>
         <ScoreTrend :history="history" />
       </div>
     </section>

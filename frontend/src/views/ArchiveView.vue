@@ -7,7 +7,7 @@
 
     <div class="filter-bar card">
       <div class="search-box">
-        <span class="search-icon">🔍</span>
+        <span class="search-icon"></span>
         <input v-model="searchQuery" type="text" placeholder="Search by day or date..." class="search-input" />
       </div>
       <div class="filter-tabs">
@@ -24,7 +24,7 @@
         <div class="card-top">
           <span class="date-label">{{ day.date }}</span>
           <span :class="['status-icon', day.solved ? 'solved' : 'unsolved']">
-            {{ day.solved ? '✓' : '✕' }}
+            {{ day.solved ? 'Solved' : 'Unsolved' }}
           </span>
         </div>
         <h2 class="day-title">Day {{ day.id }}</h2>
