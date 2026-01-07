@@ -7,11 +7,6 @@
           {{ room.status === 'waiting' ? 'Multiplayer Lobby' : 'Set List: 5 Songs' }}
         </span>
         <h1 class="room-title">{{ room.status === 'waiting' ? 'Lobby' : 'Day 42 Quest' }}</h1>
-        <div class="header-badges">
-          <span class="badge badge-lg">👥 {{ room.players.length }}/8 Players</span>
-          <span class="badge badge-lg" :class="statusClass">{{ statusText }}</span>
-          <span class="badge badge-lg border-accent text-accent">{{ room.game_mode.toUpperCase() }}</span>
-        </div>
       </div>
       <div class="header-actions">
         <button class="btn btn-ghost btn-lg mr-3" @click="copyRoomCode">Copy Code</button>
@@ -36,14 +31,22 @@
         <section class="card card-pad">
           <h3 class="section-heading">⚔️ Game Mode</h3>
           <div class="mode-stack">
-            <div class="mode-tile competitive" :class="{ active: room.game_mode === 'competitive' }">
+            <div 
+              class="mode-tile competitive" 
+              :class="{ active: room.game_mode === 'competitive', clickable: isHost }"
+              @click="changeGameMode('competitive')"
+            >
               <div class="mode-icon">⚔️</div>
               <div class="mode-info">
                 <h4>Competitive</h4>
                 <p>Race against friends. First correct guess wins!</p>
               </div>
             </div>
-            <div class="mode-tile coop" :class="{ active: room.game_mode === 'cooperative' }">
+            <div 
+              class="mode-tile coop" 
+              :class="{ active: room.game_mode === 'cooperative', clickable: isHost }"
+              @click="changeGameMode('cooperative')"
+            >
               <div class="mode-icon">❤️</div>
               <div class="mode-info">
                 <h4>Co-op</h4>
@@ -327,6 +330,15 @@ const currentGuessCount = computed(() => {
 
 // Actions
 const startGame = () => multiplayerService.startGame()
+const changeGameMode = (mode) => {
+  console.log('changeGameMode called:', mode, 'isHost:', isHost.value, 'status:', props.room.status)
+  if (isHost.value && props.room.status === 'waiting') {
+    console.log('Sending CHANGE_GAME_MODE to server')
+    multiplayerService.changeGameMode(mode)
+  } else {
+    console.log('Cannot change mode - not host or game not waiting')
+  }
+}
 const submitGuessFromSearch = (song) => { multiplayerService.submitGuess(song.title, 180 - timeRemaining.value); currentGuess.value = ''; }
 const handleEnterKey = () => suggestedSongs.value.length ? submitGuessFromSearch(suggestedSongs.value[0]) : (currentGuess.value.trim() && submitGuessFromSearch({ title: currentGuess.value }))
 const copyRoomCode = () => { navigator.clipboard.writeText(props.room.code); alert('Code Copied!'); }
@@ -721,9 +733,24 @@ onUnmounted(() => {
   transition: all 0.3s;
 }
 
+.mode-tile.clickable {
+  cursor: pointer;
+}
+
+.mode-tile.clickable:hover {
+  border-color: var(--primary);
+  background: rgba(124, 108, 255, 0.08);
+  transform: translateY(-2px);
+}
+
 .mode-tile.active {
   border-color: var(--accent);
   background: rgba(56, 189, 248, 0.1);
+}
+
+.mode-tile.active.clickable:hover {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.15);
 }
 
 .mode-icon {

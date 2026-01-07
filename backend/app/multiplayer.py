@@ -83,19 +83,18 @@ class GameRoom:
         self.game_mode = game_mode  # "competitive" or "cooperative"
         self.round_scores = {}
         
-        # Cooperative mode specific attributes
-        if self.game_mode == "cooperative":
-            self.shared_guesses_count = 0  # Shared guess counter
-            self.shared_information_level = 1  # Shared progression level
-            self.shared_unlocked_tracks = ["drums"]  # Shared unlocked tracks
-            self.shared_guess_history = []  # All guesses by all players
-            self.team_score = 0  # Single team score
-            self.shared_volumes = {  # Global mixer state
-                "vocals": 1.0,
-                "drums": 1.0,
-                "bass": 1.0,
-                "other": 1.0
-            }
+        # Initialize cooperative mode attributes (always, regardless of mode)
+        self.shared_guesses_count = 0  # Shared guess counter
+        self.shared_information_level = 1  # Shared progression level
+        self.shared_unlocked_tracks = ["drums"]  # Shared unlocked tracks
+        self.shared_guess_history = []  # All guesses by all players
+        self.team_score = 0  # Single team score
+        self.shared_volumes = {  # Global mixer state
+            "vocals": 1.0,
+            "drums": 1.0,
+            "bass": 1.0,
+            "other": 1.0
+        }
     
     @property
     def current_song(self) -> dict:

@@ -239,7 +239,8 @@ async def get_user_history(current_user: User = Depends(get_current_user)):
             "song": song_title,
             "score": game.score,
             "solved": game.solved,
-            "guesses": len(game.guesses)
+            "guesses": len(game.guesses),
+            "time_taken": game.time_taken
         })
     return results
 
@@ -352,6 +353,17 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                     }, room.code)
                 else:
                     await manager.send_personal_message({"type": "ERROR", "payload": {"message": "Cannot start game"}}, player_id)
+            
+            elif msg_type == "CHANGE_GAME_MODE":
+                room = manager.get_player_room(player_id)
+                if room and room.host_id == player_id and room.status == "waiting":
+                    new_mode = payload.get("game_mode")
+                    if new_mode in ["competitive", "cooperative"]:
+                        room.game_mode = new_mode
+                        await manager.broadcast_to_room({
+                            "type": "ROOM_UPDATE",
+                            "payload": room.to_dict()
+                        }, room.code)
                     
             elif msg_type == "GUESS_SUBMIT":
                 guess = payload.get("guess")

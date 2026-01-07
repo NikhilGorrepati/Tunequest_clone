@@ -18,12 +18,6 @@
           </div>
 
           <div class="form-group mt-6">
-            <label class="badge mb-2">Game Mode</label>
-            <select v-model="gameMode" class="input mb-4 mp-select">
-              <option value="competitive"> Competitive Race</option>
-              <option value="cooperative">Cooperative Band</option>
-            </select>
-
             <button 
               class="btn btn-primary w-full" 
               @click="handleCreateRoom" 
@@ -94,7 +88,6 @@ const username = computed(() => auth.user?.username || '')
 const playerId = ref(`p_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`)
 const roomCode = ref('')
 const currentRoom = ref(null)
-const gameMode = ref('competitive')
 const loading = ref(false)
 const error = ref('')
 
@@ -136,7 +129,7 @@ const handleCreateRoom = async () => {
   loading.value = true
   try {
     await multiplayerService.connect(playerId.value)
-    multiplayerService.createRoom(username.value, gameMode.value)
+    multiplayerService.createRoom(username.value, 'competitive')
   } catch (err) {
     error.value = 'Failed to connect to game server'
     loading.value = false
@@ -165,6 +158,7 @@ const handleLeaveRoom = () => {
 
 onMounted(() => {
   multiplayerService.on('ROOM_CREATED', handleRoomUpdate)
+  multiplayerService.on('ROOM_UPDATE', handleRoomUpdate)
   multiplayerService.on('PLAYER_JOINED', handlePlayerJoined)
   multiplayerService.on('UPDATE_STATE', handleStateUpdate)
   multiplayerService.on('ERROR', handleError)
@@ -173,6 +167,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   multiplayerService.off('ROOM_CREATED', handleRoomUpdate)
+  multiplayerService.off('ROOM_UPDATE', handleRoomUpdate)
   multiplayerService.off('PLAYER_JOINED', handlePlayerJoined)
   multiplayerService.off('UPDATE_STATE', handleStateUpdate)
   multiplayerService.off('ERROR', handleError)

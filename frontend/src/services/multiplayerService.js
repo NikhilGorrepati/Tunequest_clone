@@ -156,6 +156,13 @@ class MultiplayerService {
   }
 
   /**
+   * Change game mode (host only, only in lobby)
+   */
+  changeGameMode(gameMode) {
+    this.send('CHANGE_GAME_MODE', { game_mode: gameMode })
+  }
+
+  /**
    * Submit a guess
    */
   submitGuess(guess, timeTaken) {

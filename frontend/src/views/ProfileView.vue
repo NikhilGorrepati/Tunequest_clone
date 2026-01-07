@@ -9,7 +9,7 @@
         <div class="user-meta">
           <div class="name-row">
             <h1 class="user-name">{{ auth.user.username }}</h1>
-            <span class="rank-badge">Elite Listener</span>
+            <span class="rank-badge">{{ rankTitle }}</span>
           </div>
           <p class="user-email">{{ auth.user.email }}</p>
           <div class="user-tags">
@@ -20,36 +20,21 @@
       </div>
     </section>
 
-    <!-- 2. MUSICAL ACHIEVEMENTS (Gamification) -->
-    <div class="grid grid-2 mt-8">
-      <section class="card achievement-card">
-        <div class="card-pad">
-          <h3 class="section-title">🏆 Musical Rank</h3>
-          <div class="progress-container">
-            <div class="flex-between mb-2">
-              <span class="label">Level 14</span>
-              <span class="muted">2,450 / 3,000 XP</span>
-            </div>
-            <div class="xp-bar-bg">
-              <div class="xp-bar-fill" style="width: 75%"></div>
-            </div>
-            <p class="description mt-3">Solve 3 more daily challenges to reach **Maestro** status!</p>
+    <!-- 2. MUSICAL RANK -->
+    <section class="card achievement-card mt-8">
+      <div class="card-pad">
+        <h3 class="section-title">🏆 Musical Rank</h3>
+        <div class="progress-container">
+          <div class="flex-between mb-2">
+            <span class="label">{{ currentXP }} / {{ nextLevelXP }} XP</span>
           </div>
-        </div>
-      </section>
-
-      <section class="card badge-card">
-        <div class="card-pad">
-          <h3 class="section-title">🏅 Earned Badges</h3>
-          <div class="badge-grid">
-            <div class="badge-item" title="7 Day Streak">🔥</div>
-            <div class="badge-item" title="Perfect Solve (1st try)">🎯</div>
-            <div class="badge-item" title="Early Bird (Solved before 8am)">🌅</div>
-            <div class="badge-item locked" title="100% Weekly Score">👑</div>
+          <div class="xp-bar-bg">
+            <div class="xp-bar-fill" :style="{ width: xpProgress + '%' }"></div>
           </div>
+          <p class="description mt-3">{{ nextLevelXP - currentXP }} XP to next level</p>
         </div>
-      </section>
-    </div>
+      </div>
+    </section>
 
     <!-- 3. INTEGRATED STATS -->
     <div class="stats-divider">
@@ -60,7 +45,7 @@
     <div class="summary-grid">
       <div class="stat-card card">
         <span class="stat-icon orange">🔥</span>
-        <h2 class="stat-value">12</h2>
+        <h2 class="stat-value">{{ currentStreak }}</h2>
         <p class="stat-label">Day Streak</p>
       </div>
       <div class="stat-card card">
@@ -75,32 +60,18 @@
       </div>
       <div class="stat-card card">
         <span class="stat-icon blue">🕒</span>
-        <h2 class="stat-value">2:18</h2>
+        <h2 class="stat-value">{{ averageTime }}</h2>
         <p class="stat-label">Avg Time</p>
       </div>
     </div>
 
     <!-- Re-using existing charts -->
-    <div class="charts-grid">
-      <section class="card chart-card">
-        <div class="card-pad">
-          <h3 class="chart-title">🔥 Weekly Streak</h3>
-          <div class="weekly-bar-container">
-            <div v-for="(day, i) in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']" :key="i" class="bar-wrapper">
-              <div class="bar-fill" :style="{ height: i === 3 ? '0%' : '100%' }"></div>
-              <span class="day-label">{{ day }}</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="card chart-card">
-        <div class="card-pad">
-          <h3 class="chart-title">📈 Score Trend</h3>
-          <ScoreTrend :history="history" />
-        </div>
-      </section>
-    </div>
+    <section class="card chart-card">
+      <div class="card-pad">
+        <h3 class="chart-title">📈 Score Trend</h3>
+        <ScoreTrend :history="history" />
+      </div>
+    </section>
 
   </main>
 
@@ -130,6 +101,107 @@ const winRate = computed(() => {
   if (!history.value.length) return 0
   const wins = history.value.filter(g => g.solved).length
   return Math.round((wins / history.value.length) * 100)
+})
+
+const currentStreak = computed(() => {
+  if (!history.value.length) return 0
+  
+  // Sort by date descending (most recent first)
+  const sorted = [...history.value].sort((a, b) => new Date(b.date) - new Date(a.date))
+  
+  let streak = 0
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  
+  for (let i = 0; i < sorted.length; i++) {
+    const gameDate = new Date(sorted[i].date)
+    gameDate.setHours(0, 0, 0, 0)
+    
+    const expectedDate = new Date(today)
+    expectedDate.setDate(today.getDate() - streak)
+    
+    if (gameDate.getTime() === expectedDate.getTime()) {
+      streak++
+    } else {
+      break
+    }
+  }
+  
+  return streak
+})
+
+const averageTime = computed(() => {
+  if (!history.value.length) return '0:00'
+  const totalSeconds = history.value.reduce((sum, g) => sum + (g.time_taken || 0), 0)
+  const avgSeconds = Math.round(totalSeconds / history.value.length)
+  const minutes = Math.floor(avgSeconds / 60)
+  const seconds = avgSeconds % 60
+  return `${minutes}:${seconds.toString().padStart(2, '0')}`
+})
+
+const totalScore = computed(() => {
+  return history.value.reduce((sum, g) => sum + (g.score || 0), 0)
+})
+
+// Simple progressive XP system
+// Level 1: 100 XP, Level 2: 283 XP, Level 3: 520 XP, etc.
+const getXPNeededForLevel = (targetLevel) => {
+  return Math.floor(100 * Math.pow(targetLevel, 1.5))
+}
+
+// Calculate level from total XP
+const calculateLevel = (totalXP) => {
+  if (totalXP < 100) return 1
+  
+  let lvl = 1
+  let xpSpent = 0
+  
+  while (xpSpent + getXPNeededForLevel(lvl) <= totalXP) {
+    xpSpent += getXPNeededForLevel(lvl)
+    lvl++
+  }
+  
+  return lvl
+}
+
+const level = computed(() => {
+  return calculateLevel(totalScore.value)
+})
+
+// Rank titles based on level
+const rankTitle = computed(() => {
+  const lvl = level.value
+  if (lvl >= 50) return 'Legendary Maestro'
+  if (lvl >= 40) return 'Grand Maestro'
+  if (lvl >= 30) return 'Maestro'
+  if (lvl >= 25) return 'Virtuoso'
+  if (lvl >= 20) return 'Expert Listener'
+  if (lvl >= 15) return 'Elite Listener'
+  if (lvl >= 10) return 'Pro Listener'
+  if (lvl >= 7) return 'Advanced Listener'
+  if (lvl >= 5) return 'Skilled Listener'
+  if (lvl >= 3) return 'Apprentice'
+  return 'Novice'
+})
+
+const currentXP = computed(() => {
+  const xp = totalScore.value
+  const lvl = level.value
+  let xpSpent = 0
+  
+  for (let i = 1; i < lvl; i++) {
+    xpSpent += getXPNeededForLevel(i)
+  }
+  
+  return xp - xpSpent
+})
+
+const nextLevelXP = computed(() => {
+  return getXPNeededForLevel(level.value)
+})
+
+const xpProgress = computed(() => {
+  return Math.round((currentXP.value / nextLevelXP.value) * 100)
 })
 
 onMounted(async () => {
@@ -199,21 +271,6 @@ onMounted(async () => {
 .xp-bar-bg { height: 10px; background: rgba(0,0,0,0.3); border-radius: 5px; overflow: hidden; }
 .xp-bar-fill { height: 100%; background: var(--accent); border-radius: 5px; box-shadow: 0 0 10px var(--accent); }
 
-/* Badges */
-.badge-grid { display: flex; gap: 15px; }
-.badge-item {
-  width: 50px;
-  height: 50px;
-  background: rgba(255,255,255,0.05);
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.5rem;
-  border: 1px solid var(--border);
-}
-.badge-item.locked { opacity: 0.2; filter: grayscale(1); }
-
 /* Divider */
 .stats-divider {
   text-align: center;
@@ -237,14 +294,11 @@ onMounted(async () => {
 .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 30px; }
 .stat-card { text-align: center; padding: 30px 20px; }
 .stat-value { font-size: 2.4rem; font-weight: 900; margin: 0; }
-.charts-grid { display: grid; grid-template-columns: 1fr 1.5fr; gap: 20px; }
-.weekly-bar-container { display: flex; justify-content: space-between; align-items: flex-end; height: 180px; }
-.bar-fill { width: 30px; background: linear-gradient(to top, var(--accent), var(--primary)); border-radius: 6px; }
+.chart-card { margin-top: 20px; }
 
 @media (max-width: 800px) {
   .user-info-wrapper { flex-direction: column; text-align: center; }
   .user-actions { margin: 20px 0 0 0; }
   .summary-grid { grid-template-columns: repeat(2, 1fr); }
-  .charts-grid { grid-template-columns: 1fr; }
 }
 </style>
