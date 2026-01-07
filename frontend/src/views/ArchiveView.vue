@@ -19,7 +19,6 @@
         <button
           v-for="t in ['All', 'Solved', 'Unsolved']"
           :key="t"
-          :disabled="t !== 'All'"
           :class="['filter-btn', { active: activeFilter === t }]"
           @click="activeFilter = t"
         >
@@ -47,11 +46,20 @@
       >
         <div class="card-top">
           <span class="date-label">{{ day.date }}</span>
-          <span class="status-icon unsolved">—</span>
+          <span v-if="day.solved === true" class="status-icon solved" title="Solved">✓</span>
+          <span
+            v-else-if="day.played && day.solved === false"
+            class="status-icon unsolved"
+            title="Unsolved"
+            >✕</span
+          >
+          <span v-else class="status-icon unsolved" style="opacity: 0.35" title="Unplayed">—</span>
         </div>
         <h2 class="day-title">Day {{ day.id }}</h2>
         <div class="card-bottom">
-          <span v-if="day.solved" class="attempts-text">{{ day.attempts }}/6 attempts</span>
+          <span v-if="day.played && day.attempts != null" class="attempts-text">
+            {{ day.attempts }}/6 attempts
+          </span>
         </div>
       </div>
     </div>
@@ -61,8 +69,11 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
 
 const router = useRouter()
+const auth = useAuthStore()
+const historyMap = ref(new Map())
 
 const searchQuery = ref('')
 const activeFilter = ref('All')
@@ -84,7 +95,6 @@ const fetchArchiveDates = async () => {
 
     const data = await res.json() // [{ date: "YYYY-MM-DD" }, ...]
 
-
     // Build UI objects. "id" here is just a UI label (Day 1..N).
     days.value = data.map((item, idx) => ({
       // If backend returns newest -> oldest, this makes the oldest "Day 1"
@@ -101,18 +111,67 @@ const fetchArchiveDates = async () => {
   }
 }
 
-onMounted(() => {
-  fetchArchiveDates()
+const fetchHistory = async () => {
+  if (!auth.token) {
+    historyMap.value = new Map()
+    return
+  }
+
+  try {
+    const res = await fetch(`${apiUrl}/game/history`, {
+      headers: { Authorization: `Bearer ${auth.token}` },
+    })
+    if (!res.ok) throw new Error(`Failed to fetch history: ${res.status}`)
+
+    const items = await res.json()
+
+    const map = new Map()
+    for (const h of items) {
+      if (!h.challenge_date) continue
+
+      // If you ONLY want archive-mode plays to count, uncomment:
+      // if (h.mode !== 'archive') continue
+
+      map.set(h.challenge_date, {
+        solved: !!h.solved,
+        attempts: typeof h.guesses === 'number' ? h.guesses : null, // backend returns count
+      })
+    }
+
+    historyMap.value = map
+  } catch (e) {
+    console.error(e)
+    historyMap.value = new Map()
+  }
+}
+
+onMounted(async () => {
+  await fetchArchiveDates()
+  await fetchHistory()
+})
+
+const daysWithStatus = computed(() => {
+  return days.value.map((day) => {
+    const hist = historyMap.value.get(day.date)
+    return {
+      ...day,
+      played: !!hist,
+      solved: hist ? hist.solved : null, // true/false/null
+      attempts: hist ? hist.attempts : null, // number|null
+    }
+  })
 })
 
 const filteredDays = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
 
-  return days.value.filter((day) => {
+  return daysWithStatus.value.filter((day) => {
     const matchesSearch = !q || day.date.toLowerCase().includes(q) || String(day.id).includes(q)
 
-    // Phase 6: solved/unsolved not available yet -> only All is meaningful
-    const matchesFilter = activeFilter.value === 'All'
+    const matchesFilter =
+      activeFilter.value === 'All' ||
+      (activeFilter.value === 'Solved' && day.solved === true) ||
+      (activeFilter.value === 'Unsolved' && day.played && day.solved === false)
 
     return matchesSearch && matchesFilter
   })

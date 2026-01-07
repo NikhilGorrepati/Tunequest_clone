@@ -8,7 +8,7 @@ from app.models import Song, User, GameStats, UserRegister, DailySchedule
 from app.auth import get_password_hash, verify_password, create_access_token, get_current_user, get_current_user_optional
 from app.multiplayer import manager
 from datetime import datetime, timedelta, date as date_type
-from typing import List, Optional
+from typing import List, Optional, Literal
 from pydantic import BaseModel
 import json
 import asyncio
@@ -29,6 +29,17 @@ class GameStatsRequest(BaseModel):
     score: int
     challenge_date: Optional[str] = None  # YYYY-MM-DD
     mode: Optional[str] = "daily"         # "daily" | "archive"
+
+class GameHistoryItem(BaseModel):
+    date: Optional[str] = None
+    song: str
+    artist: Optional[str] = None
+    score: int
+    solved: bool
+    guesses: int
+    challenge_date: Optional[str] = None
+    mode: Optional[Literal["daily", "archive"]] = None
+    song_id: Optional[str] = None
 
 
 # --- Background Task for Multiplayer ---
@@ -311,7 +322,8 @@ async def submit_game_stats(stats: GameStatsRequest, current_user: User = Depend
     await new_stat.insert()
     return {"message": "Stats saved!", "score": new_stat.score}
 
-@app.get("/game/history")
+@app.get("/game/history", response_model=List[GameHistoryItem])
+
 async def get_user_history(current_user: User = Depends(get_current_user)):
     history = await GameStats.find(
         GameStats.user_id.id == current_user.id
