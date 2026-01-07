@@ -263,6 +263,15 @@ export default {
           console.log('Updating player with score:', updatedPlayer.score)
           currentRoom.value.players.splice(playerIndex, 1, updatedPlayer)
         }
+        
+        // Update room state (important for cooperative mode shared state)
+        if (payload.room) {
+          currentRoom.value = {
+            ...currentRoom.value,
+            ...payload.room,
+            players: payload.room.players // Ensure players array is fully updated
+          }
+        }
       }
     }
 

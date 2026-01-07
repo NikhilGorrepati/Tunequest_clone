@@ -345,7 +345,8 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                                 "score": player_data["score"],
                                 "time_taken": player_data["time_taken"],
                                 "solved": player_data["solved"],
-                                "song_score": player_data["song_score"]
+                                "song_score": player_data["song_score"],
+                                "room": room_data  # Include full room state for cooperative mode
                             }
                         }, room.code)
                         

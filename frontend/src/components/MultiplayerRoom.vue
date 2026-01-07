@@ -675,6 +675,37 @@ export default {
           message,
         })
       }
+      
+      // In cooperative mode, update unlocked tracks when information level changes
+      if (props.room.game_mode === 'cooperative' && payload.room) {
+        const newLevel = payload.room.shared_information_level
+        const oldLevel = props.room.shared_information_level || 1
+        
+        if (newLevel > oldLevel && audioElements.value) {
+          console.log('Coop mode: Information level increased to', newLevel)
+          const newUnlockedTracks = payload.room.shared_unlocked_tracks || []
+          
+          // Update audio volumes for newly unlocked tracks
+          newUnlockedTracks.forEach((track) => {
+            const audio = audioElements.value[track]
+            if (audio) {
+              const effectiveVolume = volumes.value[track]
+              audio.volume = effectiveVolume
+              console.log(`Set ${track} volume to ${effectiveVolume}`)
+            }
+          })
+          
+          // Show notification for newly unlocked tracks
+          const oldUnlockedTracks = props.room.shared_unlocked_tracks || ['drums']
+          const newlyUnlocked = newUnlockedTracks.filter(t => !oldUnlockedTracks.includes(t))
+          if (newlyUnlocked.length > 0) {
+            gameFeed.value.unshift({
+              type: 'info',
+              message: `🔓 Team unlocked: ${newlyUnlocked.join(', ')}`,
+            })
+          }
+        }
+      }
     }
 
     const handleTrackUnlocked = (payload) => {
