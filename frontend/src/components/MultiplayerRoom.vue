@@ -494,6 +494,7 @@ onUnmounted(() => {
 .attempts-container {
   padding: 24px; background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--border); border-radius: 20px; width: 100%;
+  overflow: visible;
 }
 
 .attempts-header {
@@ -506,7 +507,7 @@ onUnmounted(() => {
 
 .attempts-list {
   display: flex; flex-direction: column; gap: 12px; margin-bottom: 30px;
-  position: relative;
+  position: relative; overflow: visible;
 }
 
 .attempt-slot {
@@ -567,7 +568,7 @@ onUnmounted(() => {
 .suggestions {
   background: #1a1a1a; border: 1px solid var(--border);
   border-radius: 12px; list-style: none;
-  padding: 0; overflow: hidden;
+  padding: 0; overflow-y: auto; max-height: 300px;
   box-shadow: 0 10px 40px rgba(0,0,0,0.5);
 }
 

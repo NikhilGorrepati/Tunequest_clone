@@ -43,6 +43,7 @@
               class="input mb-4 text-center text-xl uppercase tracking-widest" 
               placeholder="ABCD" 
               maxlength="4"
+              @input="roomCode = roomCode.toUpperCase()"
               @keyup.enter="handleJoinRoom"
             />
 

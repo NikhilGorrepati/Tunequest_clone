@@ -196,6 +196,7 @@ const saveStats = async (won) => {
   border: 1px solid var(--border);
   border-radius: 20px;
   width: 100%;
+  overflow: visible;
 }
 
 .attempts-header {
@@ -225,6 +226,7 @@ const saveStats = async (won) => {
   gap: 12px;
   margin-bottom: 30px;
   position: relative;
+  overflow: visible;
 }
 
 .attempt-slot {
@@ -312,7 +314,8 @@ const saveStats = async (won) => {
   border-radius: 12px;
   list-style: none;
   padding: 0;
-  overflow: hidden;
+  overflow-y: auto;
+  max-height: 300px;
   box-shadow: 0 10px 40px rgba(0,0,0,0.5);
 }
 
