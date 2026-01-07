@@ -1,0 +1,35 @@
+<main class="page container">
+  <header class="archive-header">
+    <h1 class="main-title">Archive</h1>
+    <p class="subtitle">Replay past daily challenges and improve your score</p>
+  </header>
+
+  <div class="filter-bar card">
+    <div class="search-box">
+      <span class="search-icon"></span>
+      <input v-model="searchQuery" type="text" placeholder="Search by day or date..." class="search-input" />
+    </div>
+    <div class="filter-tabs">
+      <button v-for="t in ['All', 'Solved', 'Unsolved']" :key="t" 
+              :class="['filter-btn', { active: activeFilter === t }]"
+              @click="activeFilter = t">
+        {{ t }}
+      </button>
+    </div>
+  </div>
+
+  <div class="archive-grid">
+    <div v-for="day in filteredDays" :key="day.id" class="archive-card card" @click="playDay(day.id)">
+      <div class="card-top">
+        <span class="date-label">{{ day.date }}</span>
+        <span :class="['status-icon', day.solved ? 'solved' : 'unsolved']">
+          {{ day.solved ? 'Solved' : 'Unsolved' }}
+        </span>
+      </div>
+      <h2 class="day-title">Day {{ day.id }}</h2>
+      <div class="card-bottom">
+        <span v-if="day.solved" class="attempts-text">{{ day.attempts }}/6 attempts</span>
+      </div>
+    </div>
+  </div>
+</main>

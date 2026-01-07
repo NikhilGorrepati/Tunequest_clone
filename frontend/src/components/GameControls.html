@@ -1,0 +1,66 @@
+<div class="attempts-container card">
+  <header class="attempts-header">
+    <h3 class="section-title">Your Attempts ({{ guesses.length }}/6)</h3>
+    <div v-if="props.startTime && gameStatus === 'playing'" class="timer">
+      {{ ((Date.now() - props.startTime) / 1000).toFixed(1) }}s
+    </div>
+  </header>
+  
+  <!-- 6 Fixed Slots -->
+  <div class="attempts-list">
+    <div v-for="n in 6" :key="n" 
+         class="attempt-slot" 
+         :class="[
+           guesses[n-1] ? guesses[n-1].status : 
+           (n === guesses.length + 1 && gameStatus === 'playing') ? 'active-input' : 
+           'empty'
+         ]">
+      
+      <!-- Previous Guess -->
+      <div v-if="guesses[n-1]" class="guess-content">
+        <span class="g-title">{{ guesses[n-1].title }}</span>
+        <span class="g-artist">{{ guesses[n-1].artist }}</span>
+        <span class="g-icon">{{ guesses[n-1].status === 'correct' ? 'Correct' : 'Wrong' }}</span>
+      </div>
+      
+      <!-- Active Search Input -->
+      <div v-else-if="n === guesses.length + 1 && gameStatus === 'playing'" class="search-input-wrapper">
+        <input 
+          v-model="searchQuery" 
+          placeholder="Search song or artist..." 
+          class="inline-search-input"
+          @keyup.enter="handleEnter"
+          autofocus
+        />
+      </div>
+      
+      <!-- Empty Slot -->
+      <span v-else class="placeholder">Attempt {{ n }}</span>
+    </div>
+    
+    <!-- Suggestions Dropdown (appears below active input) -->
+    <Transition name="slide-down">
+      <div v-if="filteredSongs.length && gameStatus === 'playing'" 
+           class="suggestions-dropdown"
+           :style="{ top: `${guesses.length * 66 + 62}px` }">
+        <ul class="suggestions">
+          <li v-for="song in filteredSongs" :key="song.id" @click="handleGuess(song)">
+            <div class="s-info">
+              <span class="s-title">{{ song.title }}</span>
+              <span class="s-artist">{{ song.artist }}</span>
+            </div>
+            <span class="s-arrow"></span>
+          </li>
+        </ul>
+      </div>
+    </Transition>
+  </div>
+
+  <!-- Status Messages -->
+  <Transition name="fade">
+    <div v-if="gameStatus === 'won'" class="result-box win"> Congratulations! You guessed it right.</div>
+    <div v-else-if="gameStatus === 'lost'" class="result-box lose"> Out of tries. It was "{{ correctTitle }}"</div>
+  </Transition>
+
+
+</div>

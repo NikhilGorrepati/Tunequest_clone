@@ -1,0 +1,49 @@
+﻿<div class="player-container card">
+    <!-- Stem Selection Tabs -->
+    <div class="stem-tabs">
+      <button 
+        v-for="s in ['All', 'Vocals', 'Drums', 'Bass', 'Melody']" 
+        :key="s" 
+        class="stem-tab" 
+        :class="{ active: activeTab === s, disabled: isLocked(s) }"
+        @click="selectTab(s)"
+      >
+        <span v-if="isLocked(s)" class="lock-icon">ðŸ”’</span>
+        {{ s }}
+      </button>
+    </div>
+
+    <!-- Waveform Area -->
+    <div class="waveform-box">
+      <div v-if="isLoading" class="loader-content">
+        <div class="spinner"></div>
+        <p>Tuning Stems...</p>
+      </div>
+      <div v-else class="bars">
+        <div v-for="n in 40" :key="n" 
+          class="bar" 
+          :class="{ animate: isPlaying }" 
+          :style="{ 
+            height: `${20 + Math.random() * 60}%`,
+            animationDelay: `${n * 0.05}s` 
+          }"
+        ></div>
+      </div>
+    </div>
+
+    <!-- Controls Row -->
+    <div class="player-controls">
+      <button @click="togglePlay" class="main-play-btn" :class="{ playing: isPlaying }" :disabled="isLoading">
+        <span v-if="!isPlaying">▶</span>
+        <span v-else>⏸</span>
+      </button>
+
+      <div class="time-info">
+        <span class="time-label">{{ currentTime.toFixed(1) }}s</span>
+        <div class="progress-bg">
+          <div class="progress-fill" :style="{ width: progressWidth }"></div>
+        </div>
+        <span class="time-label">{{ currentRules.d }}s</span>
+      </div>
+    </div>
+  </div>

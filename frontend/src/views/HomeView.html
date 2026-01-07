@@ -1,0 +1,73 @@
+<main class="game-page">
+  <div v-if="isLoading" class="state-container">
+    <div class="spinner"></div>
+    <p>Locating Daily Challenge...</p>
+  </div>
+
+  <div v-else-if="error" class="state-container error-border">
+    <div class="error-text">{{ error }}</div>
+    <button @click="fetchSong" class="btn btn-ghost mt-4">Retry Connection</button>
+  </div>
+
+  <div v-else-if="alreadyPlayed" class="content-wrapper">
+    <div class="already-played-card">
+      <h2 class="already-played-title">You've Already Played Today!</h2>
+      <p class="already-played-subtitle">Come back tomorrow for a new challenge</p>
+      
+      <div class="stats-summary">
+        <div class="stat-item">
+          <div class="stat-label">Song</div>
+          <div class="stat-value">{{ playedStats.song_title }} - {{ playedStats.song_artist }}</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">Result</div>
+          <div class="stat-value">{{ playedStats.solved ? 'Solved' : 'Unsolved' }}</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">Score</div>
+          <div class="stat-value">{{ playedStats.score }}</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">Guesses</div>
+          <div class="stat-value">{{ playedStats.guesses }}/6</div>
+        </div>
+      </div>
+      
+      <p class="footer-text">New song available every day at midnight</p>
+    </div>
+  </div>
+
+  <div v-else-if="dailySong" class="content-wrapper">
+    <header class="game-header">
+      <div class="challenge-badge">
+        Daily Challenge #42 • {{ currentDate }}
+      </div>
+      <h1 class="main-title">Guess the Song in 6 Tries</h1>
+      <p class="subtitle">Listen to the audio stems and make your guess</p>
+    </header>
+
+    <section class="player-section">
+      <StemPlayer
+        :song="dailySong"
+        :currentGuessCount="guessHistoryCount"
+        @started="handleStartTimer"
+      />
+    </section>
+
+    <section class="controls-section">
+      <GameControls 
+        :correctSongId="dailySong._id || dailySong.id" 
+        :correctTitle="dailySong.title" 
+        :correctArtist="dailySong.artist"   
+        :lyrics="dailySong.lyrics_segment"   
+        :startTime="startTime"
+        @guess-made="(count) => (guessHistoryCount = count)"
+        @game-over="onGameOver"
+      />
+    </section>
+    
+    <footer class="game-footer">
+      <p>New song available every day at midnight</p>
+    </footer>
+  </div>
+</main>

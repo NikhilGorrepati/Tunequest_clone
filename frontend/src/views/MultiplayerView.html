@@ -1,0 +1,77 @@
+<main class="page container lobby-centered">
+  <!-- LOBBY STATE: No active room -->
+  <section v-if="!currentRoom" class="mp-lobby">
+    <header class="mp-hero">
+      <h1 class="mp-title">Multiplayer</h1>
+      <p class="mp-subtitle">
+        Challenge friends in <b>Competitive</b> race or <b>Cooperative</b> band mode.
+      </p>
+    </header>
+
+    <div class="grid grid-2 mt-8">
+      <!-- Create Room Card -->
+      <div class="card card-pad">
+        <div class="mp-card-head">
+          <h2 class="card-title">Create Room</h2>
+          <p class="card-subtitle">Start a new 5-song set and invite others</p>
+        </div>
+
+        <div class="form-group mt-6">
+          <button 
+            class="btn btn-primary w-full" 
+            @click="handleCreateRoom" 
+            :disabled="loading || !username"
+          >
+            <span v-if="loading" class="spinner mr-2"></span>
+            {{ loading ? 'Creating...' : 'Create Room' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Join Room Card -->
+      <div class="card card-pad">
+        <div class="mp-card-head">
+          <h2 class="card-title">Join Room</h2>
+          <p class="card-subtitle">Enter a code to join your friends</p>
+        </div>
+
+        <div class="form-group mt-6">
+          <label class="badge mb-2">Room Code</label>
+          <input 
+            v-model="roomCode" 
+            class="input mb-4 text-center text-xl uppercase tracking-widest" 
+            placeholder="ABCD" 
+            maxlength="4"
+            @input="roomCode = roomCode.toUpperCase()"
+            @keyup.enter="handleJoinRoom"
+          />
+
+          <button 
+            class="btn btn-ghost w-full" 
+            @click="handleJoinRoom" 
+            :disabled="loading || roomCode.length < 4 || !username"
+          >
+            <span v-if="loading" class="spinner mr-2"></span>
+            {{ loading ? 'Joining...' : 'Join Room' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Error Alerts -->
+    <Transition name="fade">
+      <div v-if="error" class="alert mt-6 border-danger text-danger text-center">
+        {{ error }}
+      </div>
+    </Transition>
+  </section>
+
+  <!-- ROOM STATE: User is in a room -->
+  <MultiplayerRoom 
+    v-else 
+    :room="currentRoom" 
+    :playerId="playerId" 
+    :username="username"
+    @leave="handleLeaveRoom" 
+  />
+</main>

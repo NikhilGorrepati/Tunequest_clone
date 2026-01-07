@@ -1,0 +1,41 @@
+<div class="app-shell">
+  <header class="app-header">
+    <div class="header-content">
+      <!-- Logo Left -->
+      <div class="logo-side">
+        <RouterLink to="/" class="brand-link">
+          <span class="brand-text">TuneQuest</span>
+        </RouterLink>
+      </div>
+
+      <!-- Tabbed Navigation Center -->
+      <nav class="nav-tabs">
+        <RouterLink to="/" class="tab-link">
+          Daily
+        </RouterLink>
+        <RouterLink to="/archive" class="tab-link">
+          Archive
+        </RouterLink>
+        <RouterLink to="/profile" class="tab-link">
+          History
+        </RouterLink>
+        <RouterLink to="/multiplayer" class="tab-link">
+          Multiplayer
+        </RouterLink>
+      </nav>
+
+      <!-- User Side - Logout Button -->
+      <div class="user-side">
+        <button v-if="auth.user" @click="handleLogout" class="btn btn-ghost btn-sm">
+          Logout
+        </button>
+        <template v-else>
+          <RouterLink to="/login" class="btn btn-ghost btn-sm">Login</RouterLink>
+          <RouterLink to="/register" class="btn btn-primary btn-sm">Sign Up</RouterLink>
+        </template>
+      </div>
+    </div>
+  </header>
+
+  <RouterView />
+</div>

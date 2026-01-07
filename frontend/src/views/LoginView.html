@@ -1,0 +1,33 @@
+<main class="auth-page">
+  <section class="card card-pad auth-card">
+    <div class="title-block">
+      <h1 class="title">Login</h1>
+      <p class="subtitle">Welcome back to TuneQuest</p>
+    </div>
+
+    <div class="form">
+      <input class="input" v-model="username" placeholder="Username" />
+
+      <input
+        class="input"
+        v-model="password"
+        type="password"
+        placeholder="Password"
+        @keyup.enter="handleLogin"
+      />
+
+      <button class="btn btn-primary" @click="handleLogin">
+        Login
+      </button>
+
+      <div v-if="errorMsg" class="alert error-msg">
+        {{ errorMsg }}
+      </div>
+    </div>
+
+    <p class="helper">
+      Don't have an account?
+      <router-link to="/register" class="link">Sign up</router-link>
+    </p>
+  </section>
+</main>

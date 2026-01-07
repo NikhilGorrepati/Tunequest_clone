@@ -1,0 +1,80 @@
+<main class="page container profile-page" v-if="auth.user">
+  <!-- 1. PERSONAL HERO SECTION (The ID Card) -->
+  <section class="user-hero card">
+    <div class="card-pad user-info-wrapper">
+      <div class="user-avatar-large">
+        {{ auth.user.username.charAt(0).toUpperCase() }}
+      </div>
+      <div class="user-meta">
+        <div class="name-row">
+          <h1 class="user-name">{{ auth.user.username }}</h1>
+          <span class="rank-badge">{{ rankTitle }}</span>
+        </div>
+        <p class="user-email">{{ auth.user.email }}</p>
+        <div class="user-tags">
+          <span class="tag">Member since {{ joinDate }}</span>
+          <span class="tag">ID: #{{ auth.user._id?.slice(-6) || '002134' }}</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. MUSICAL RANK -->
+  <section class="card achievement-card mt-8">
+    <div class="card-pad">
+      <h3 class="section-title">Level {{ level }}</h3>
+      <div class="progress-container">
+        <div class="flex-between mb-2">
+          <span class="label">{{ currentXP }} / {{ nextLevelXP }} XP</span>
+        </div>
+        <div class="xp-bar-bg">
+          <div class="xp-bar-fill" :style="{ width: xpProgress + '%' }"></div>
+        </div>
+        <p class="description mt-3">{{ nextLevelXP - currentXP }} XP to next level</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. INTEGRATED STATS -->
+  <div class="stats-divider">
+    <span>History & Performance</span>
+  </div>
+
+  <!-- Top Summary Row -->
+  <div class="summary-grid">
+    <div class="stat-card card">
+      <span class="stat-icon orange"></span>
+      <h2 class="stat-value">{{ currentStreak }}</h2>
+      <p class="stat-label">Day Streak</p>
+    </div>
+    <div class="stat-card card">
+      <span class="stat-icon yellow"></span>
+      <h2 class="stat-value">{{ history.filter(g => g.solved).length }}</h2>
+      <p class="stat-label">Total Solved</p>
+    </div>
+    <div class="stat-card card">
+      <span class="stat-icon green"></span>
+      <h2 class="stat-value">{{ winRate }}%</h2>
+      <p class="stat-label">Win Rate</p>
+    </div>
+    <div class="stat-card card">
+      <span class="stat-icon blue"></span>
+      <h2 class="stat-value">{{ averageTime }}</h2>
+      <p class="stat-label">Avg Time</p>
+    </div>
+  </div>
+
+  <!-- Re-using existing charts -->
+  <section class="card chart-card">
+    <div class="card-pad">
+      <h3 class="chart-title">Score Trend</h3>
+      <ScoreTrend :history="history" />
+    </div>
+  </section>
+
+</main>
+
+<!-- Loading State -->
+<main v-else class="page container flex-center">
+  <div class="spinner"></div>
+</main>
