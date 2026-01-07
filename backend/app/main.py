@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Depends, status, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Depends, status, WebSocket, WebSocketDisconnect, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from contextlib import asynccontextmanager
@@ -14,6 +14,7 @@ import json
 import asyncio
 import re
 import random
+
 
 
 
@@ -215,6 +216,39 @@ async def get_daily_song_by_date(
     song = await get_or_create_daily_song(date_str)
     return song
 
+
+
+@app.get("/archive/dates")
+async def get_archive_dates(
+    limit: int = Query(60, ge=1, le=365),
+    include_today: bool = False,
+):
+    """
+    Returns a list of past challenge dates for the Archive page.
+    By default returns the last `limit` days excluding today (UTC).
+    Also ensures DailySchedule entries exist for those dates.
+    """
+    today = datetime.utcnow().date()
+    dates: list[str] = []
+
+    # Build a descending list: yesterday, day before, ...
+    start_offset = 0 if include_today else 1
+
+    for i in range(start_offset, start_offset + limit):
+        d = today - timedelta(days=i)
+        d_str = date_to_key(d)
+        dates.append(d_str)
+
+    # Ensure schedules exist (fast: creates if missing)
+    # Note: this will fetch songs list if schedule missing; OK for limit <= 60/90.
+    for d_str in dates:
+        try:
+            await get_or_create_daily_song(d_str)
+        except HTTPException:
+            # If there are no songs in DB, or other expected errors, stop early
+            break
+
+    return [{"date": d} for d in dates]
 
 @app.get("/songs/titles")
 async def get_song_titles():
