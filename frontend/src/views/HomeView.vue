@@ -106,18 +106,12 @@ const todayKey = computed(() => {
   return `${yyyy}-${mm}-${dd}`
 })
 
-
-
 watch(
   () => route.params.date,
-  () => {
-    fetchSong()
-  },
+  () => fetchSong(),
+  { immediate: true }
 )
 
-onMounted(() => {
-  fetchSong()
-})
 </script>
 
 <template>

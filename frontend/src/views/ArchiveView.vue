@@ -165,17 +165,19 @@ const daysWithStatus = computed(() => {
 const filteredDays = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
 
-  return daysWithStatus.value.filter((day) => {
-    const matchesSearch = !q || day.date.toLowerCase().includes(q) || String(day.id).includes(q)
+  return days.value.filter((day) => {
+    const matchesSearch =
+      !q || day.date.toLowerCase().includes(q) || String(day.id).includes(q)
 
     const matchesFilter =
       activeFilter.value === 'All' ||
       (activeFilter.value === 'Solved' && day.solved === true) ||
-      (activeFilter.value === 'Unsolved' && day.played && day.solved === false)
+      (activeFilter.value === 'Unsolved' && (day.solved === false || day.solved == null))
 
     return matchesSearch && matchesFilter
   })
 })
+
 
 const playDay = (day) => {
   router.push(`/archive/${day.date}`)
