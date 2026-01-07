@@ -36,18 +36,18 @@ const fetchSong = async () => {
   try {
     isLoading.value = true
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
-    
+
     const headers = {}
     if (auth.token) {
       headers['Authorization'] = `Bearer ${auth.token}`
     }
-    
+
     const response = await fetch(`${apiUrl}/daily-song`, { headers })
 
     if (!response.ok) throw new Error('Failed to connect to backend')
 
     const data = await response.json()
-    
+
     // Check if user already played today
     if (data.already_played) {
       alreadyPlayed.value = true
@@ -66,6 +66,16 @@ const fetchSong = async () => {
 const onGameOver = (isWin) => {
   console.log(`🎯 Game Over! User ${isWin ? 'Won' : 'Lost'}`)
 }
+
+const todayKey = computed(() => {
+  const d = new Date()
+  const yyyy = d.getFullYear()
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd}`
+})
+
+
 
 onMounted(() => {
   fetchSong()
@@ -92,7 +102,7 @@ onMounted(() => {
         <div class="icon-large">✅</div>
         <h2 class="already-played-title">You've Already Played Today!</h2>
         <p class="already-played-subtitle">Come back tomorrow for a new challenge</p>
-        
+
         <div class="stats-summary">
           <div class="stat-item">
             <div class="stat-label">Song</div>
@@ -111,7 +121,7 @@ onMounted(() => {
             <div class="stat-value">{{ playedStats.guesses }}/6</div>
           </div>
         </div>
-        
+
         <p class="footer-text">New song available every day at midnight</p>
       </div>
     </div>
@@ -138,17 +148,20 @@ onMounted(() => {
 
       <!-- Attempts and Search Section -->
       <section class="controls-section">
-        <GameControls 
-          :correctSongId="dailySong._id || dailySong.id" 
-          :correctTitle="dailySong.title" 
-          :correctArtist="dailySong.artist"   
-          :lyrics="dailySong.lyrics_segment"   
+        <GameControls
+          :correctSongId="dailySong._id || dailySong.id"
+          :correctTitle="dailySong.title"
+          :correctArtist="dailySong.artist"
+          :lyrics="dailySong.lyrics_segment"
           :startTime="startTime"
+          :challengeDate="todayKey"
+          mode="daily"
           @guess-made="(count) => (guessHistoryCount = count)"
           @game-over="onGameOver"
+
         />
       </section>
-      
+
       <footer class="game-footer">
         <p>New song available every day at midnight</p>
       </footer>
