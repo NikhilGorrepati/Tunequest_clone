@@ -185,6 +185,7 @@ async def get_daily_song(current_user: User = Depends(get_current_user_optional)
             GameStats.date_played <= today_end
         )
 
+
         if existing_play:
             return {
                 "already_played": True,
@@ -196,6 +197,23 @@ async def get_daily_song(current_user: User = Depends(get_current_user_optional)
             }
 
     return daily_song
+
+@app.get("/daily-song/{date_str}")
+async def get_daily_song_by_date(
+    date_str: str,
+    current_user: User = Depends(get_current_user_optional),
+):
+    # Validate date format and value
+    requested_date = parse_yyyy_mm_dd(date_str)
+    today = datetime.utcnow().date()
+
+    # Optional safety: block future dates
+    if requested_date > today:
+        raise HTTPException(status_code=400, detail="Cannot request a future daily challenge")
+
+    # Always return the full Song for archive replay
+    song = await get_or_create_daily_song(date_str)
+    return song
 
 
 @app.get("/songs/titles")
