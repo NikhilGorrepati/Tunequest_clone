@@ -81,6 +81,9 @@ class GameStats(Document):
     solved: bool = False
     time_taken: float
     score: int = 0
+    challenge_date: Optional[str] = None
+    mode: str = "daily"
+
 
     class Settings:
         name = "game_stats"

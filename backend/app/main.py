@@ -27,6 +27,9 @@ class GameStatsRequest(BaseModel):
     solved: bool
     time_taken: float
     score: int
+    challenge_date: Optional[str] = None  # YYYY-MM-DD
+    mode: Optional[str] = "daily"         # "daily" | "archive"
+
 
 # --- Background Task for Multiplayer ---
 async def check_game_timeouts():
@@ -261,6 +264,34 @@ async def submit_game_stats(stats: GameStatsRequest, current_user: User = Depend
     if not song:
         raise HTTPException(status_code=404, detail="Song not found")
 
+    # Validate mode (avoid junk values)
+    mode = (stats.mode or "daily").lower()
+    if mode not in ("daily", "archive"):
+        raise HTTPException(status_code=400, detail="Invalid mode. Must be 'daily' or 'archive'.")
+
+    # Validate challenge_date format if provided
+    challenge_date = stats.challenge_date
+    if challenge_date is not None:
+        _ = parse_yyyy_mm_dd(challenge_date)  # uses helper from Phase 1/2; raises 400 if invalid
+
+    if challenge_date:
+        existing = await GameStats.find_one(
+            GameStats.user_id.id == current_user.id,
+            GameStats.challenge_date == challenge_date,
+            GameStats.mode == mode
+        )
+        if existing:
+            # Either overwrite or reject. Overwrite is usually nicer:
+            existing.song_id = song
+            existing.guesses = stats.guesses
+            existing.solved = stats.solved
+            existing.time_taken = stats.time_taken
+            existing.score = stats.score
+            existing.date_played = datetime.utcnow()
+            await existing.save()
+            return {"message": "Stats updated!", "score": existing.score}
+
+
     new_stat = GameStats(
         user_id=current_user,
         song_id=song,
@@ -268,8 +299,11 @@ async def submit_game_stats(stats: GameStatsRequest, current_user: User = Depend
         solved=stats.solved,
         time_taken=stats.time_taken,
         score=stats.score,
-        date_played=datetime.utcnow()
+        date_played=datetime.utcnow(),
+        challenge_date=challenge_date,
+        mode=mode
     )
+
     await new_stat.insert()
     return {"message": "Stats saved!", "score": new_stat.score}
 
@@ -293,7 +327,11 @@ async def get_user_history(current_user: User = Depends(get_current_user)):
             "score": game.score,
             "solved": game.solved,
             "guesses": len(game.guesses),
-            "time_taken": game.time_taken
+            "time_taken": game.time_taken,
+            "challenge_date": game.challenge_date,
+            "mode": game.mode,
+            "song_id": str(game.song_id.id) if game.song_id else None
+
         })
     return results
 
