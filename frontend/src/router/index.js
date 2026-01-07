@@ -24,7 +24,14 @@ const router = createRouter({
       path: '/archive',
       name: 'archive',
       component: () => import('../views/ArchiveView.vue'),
-    }
+    },
+
+    // Phase 4: play an archived date in HomeView
+    {
+      path: '/archive/:date(\\d{4}-\\d{2}-\\d{2})',
+      name: 'archive-play',
+      component: HomeView,
+    },
   ],
 })
 

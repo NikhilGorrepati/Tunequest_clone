@@ -288,6 +288,7 @@ async def submit_game_stats(stats: GameStatsRequest, current_user: User = Depend
             existing.time_taken = stats.time_taken
             existing.score = stats.score
             existing.date_played = datetime.utcnow()
+            existing.song_id_str = str(song.id)
             await existing.save()
             return {"message": "Stats updated!", "score": existing.score}
 
@@ -301,7 +302,10 @@ async def submit_game_stats(stats: GameStatsRequest, current_user: User = Depend
         score=stats.score,
         date_played=datetime.utcnow(),
         challenge_date=challenge_date,
-        mode=mode
+        mode=mode,
+        song_id_str = str(song.id),
+
+
     )
 
     await new_stat.insert()
@@ -309,31 +313,42 @@ async def submit_game_stats(stats: GameStatsRequest, current_user: User = Depend
 
 @app.get("/game/history")
 async def get_user_history(current_user: User = Depends(get_current_user)):
-    history = await GameStats.find(GameStats.user_id.id == current_user.id).to_list()
-    history.sort(key=lambda x: x.date_played, reverse=True)
+    history = await GameStats.find(
+        GameStats.user_id.id == current_user.id
+    ).to_list()
+
+    history.sort(key=lambda x: x.date_played or datetime.min, reverse=True)
+
     results = []
     for game in history:
+        sid = getattr(game, "song_id_str", None)
+
         song_title = "Unknown Song"
-        if game.song_id:
+        song_artist = None
+
+        if sid:
             try:
-                fetched_song = await game.song_id.fetch()
+                fetched_song = await Song.get(sid)
                 if fetched_song:
                     song_title = fetched_song.title
+                    song_artist = fetched_song.artist
             except Exception:
                 pass
+
         results.append({
-            "date": game.date_played,
+            "date": game.date_played.isoformat() if game.date_played else None,
             "song": song_title,
+            "artist": song_artist,
             "score": game.score,
             "solved": game.solved,
             "guesses": len(game.guesses),
-            "time_taken": game.time_taken,
-            "challenge_date": game.challenge_date,
-            "mode": game.mode,
-            "song_id": str(game.song_id.id) if game.song_id else None
-
+            "challenge_date": getattr(game, "challenge_date", None),
+            "mode": getattr(game, "mode", None),
+            "song_id": sid,
         })
+
     return results
+
 
 # --- MULTIPLAYER WEBSOCKET ROUTES ---
 

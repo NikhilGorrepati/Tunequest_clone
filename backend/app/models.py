@@ -83,7 +83,7 @@ class GameStats(Document):
     score: int = 0
     challenge_date: Optional[str] = None
     mode: str = "daily"
-
+    song_id_str: Optional[str] = None
 
     class Settings:
         name = "game_stats"
