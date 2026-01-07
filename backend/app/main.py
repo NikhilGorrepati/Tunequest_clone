@@ -5,7 +5,8 @@ from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from app.db import init_db
 from app.models import Song, User, GameStats, UserRegister, DailySchedule
-from app.auth import get_password_hash, verify_password, create_access_token, get_current_user, get_current_user_optional
+from app.auth import get_password_hash, verify_password, create_access_token, get_current_user, \
+    get_current_user_optional
 from app.multiplayer import manager
 from datetime import datetime, timedelta, date as date_type
 from typing import List, Optional, Literal
@@ -15,10 +16,8 @@ import asyncio
 import re
 import random
 
-
-
-
 load_dotenv()
+
 
 # --- Request Models ---
 class GameStatsRequest(BaseModel):
@@ -28,7 +27,8 @@ class GameStatsRequest(BaseModel):
     time_taken: float
     score: int
     challenge_date: Optional[str] = None  # YYYY-MM-DD
-    mode: Optional[str] = "daily"         # "daily" | "archive"
+    mode: Optional[str] = "daily"  # "daily" | "archive"
+
 
 class GameHistoryItem(BaseModel):
     date: Optional[str] = None
@@ -49,28 +49,28 @@ async def check_game_timeouts():
     while True:
         try:
             await asyncio.sleep(1)  # Check every second
-            
+
             # Use list() to avoid runtime error if dict changes size during iteration
             for room_code, room in list(manager.rooms.items()):
                 if room.status == "playing" and room.song_start_time:
-                    
+
                     if room.is_song_complete():
                         # Calculate elapsed BEFORE advancing (for logging)
                         elapsed = (datetime.utcnow() - room.song_start_time).total_seconds()
                         print(f"🎵 Song complete for room {room_code} (elapsed: {elapsed:.1f}s)")
-                        
+
                         # Advance to next song (This resets the timer in the room)
                         has_more_songs = room.advance_to_next_song()
-                        
+
                         if not has_more_songs:
                             print(f"🏁 Round finished for room {room_code}")
                             final_players = [p.to_dict() for p in room.players.values()]
                             final_players.sort(key=lambda x: x["score"], reverse=True)
-                            
+
                             # Wrap in payload object to match frontend expectations
                             await manager.broadcast_to_room(
                                 {
-                                    "type": "ROUND_FINISHED", 
+                                    "type": "ROUND_FINISHED",
                                     "payload": {
                                         "leaderboard": final_players,
                                         "round_scores": room.round_scores
@@ -122,6 +122,7 @@ async def check_game_timeouts():
             import traceback
             traceback.print_exc()
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
@@ -133,6 +134,7 @@ async def lifespan(app: FastAPI):
     except asyncio.CancelledError:
         pass
 
+
 app = FastAPI(lifespan=lifespan)
 
 # CORS
@@ -140,6 +142,7 @@ origins = ["http://localhost:5173", "https://tunequeststorage.z1.web.core.window
 app.add_middleware(
     CORSMiddleware, allow_origins=origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"],
 )
+
 
 # --- AUTH ROUTES ---
 
@@ -158,6 +161,7 @@ async def register(reg_data: UserRegister):
     await new_user.insert()
     return {"message": "User created successfully"}
 
+
 @app.post("/auth/login")
 async def login(form_data: OAuth2PasswordRequestForm = Depends()):
     user = await User.find_one(User.username == form_data.username)
@@ -167,16 +171,18 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends()):
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
+
     access_token_expires = timedelta(minutes=30)
     access_token = create_access_token(
         data={"sub": user.username}, expires_delta=access_token_expires
     )
     return {"access_token": access_token, "token_type": "bearer"}
 
+
 @app.get("/users/me")
 async def read_users_me(current_user: User = Depends(get_current_user)):
     return current_user
+
 
 # --- GAME ROUTES ---
 
@@ -200,7 +206,6 @@ async def get_daily_song(current_user: User = Depends(get_current_user_optional)
             GameStats.date_played <= today_end
         )
 
-
         if existing_play:
             return {
                 "already_played": True,
@@ -213,10 +218,11 @@ async def get_daily_song(current_user: User = Depends(get_current_user_optional)
 
     return daily_song
 
+
 @app.get("/daily-song/{date_str}")
 async def get_daily_song_by_date(
-    date_str: str,
-    current_user: User = Depends(get_current_user_optional),
+        date_str: str,
+        current_user: User = Depends(get_current_user_optional),
 ):
     # Validate date format and value
     requested_date = parse_yyyy_mm_dd(date_str)
@@ -231,11 +237,10 @@ async def get_daily_song_by_date(
     return song
 
 
-
 @app.get("/archive/dates")
 async def get_archive_dates(
-    limit: int = Query(60, ge=1, le=365),
-    include_today: bool = False,
+        limit: int = Query(60, ge=1, le=365),
+        include_today: bool = False,
 ):
     """
     Returns a list of past challenge dates for the Archive page.
@@ -264,10 +269,12 @@ async def get_archive_dates(
 
     return [{"date": d} for d in dates]
 
+
 @app.get("/songs/titles")
 async def get_song_titles():
     songs = await Song.find_all().to_list()
     return [{"title": s.title, "artist": s.artist, "id": str(s.id)} for s in songs]
+
 
 @app.post("/game/submit")
 async def submit_game_stats(stats: GameStatsRequest, current_user: User = Depends(get_current_user)):
@@ -303,7 +310,6 @@ async def submit_game_stats(stats: GameStatsRequest, current_user: User = Depend
             await existing.save()
             return {"message": "Stats updated!", "score": existing.score}
 
-
     new_stat = GameStats(
         user_id=current_user,
         song_id=song,
@@ -314,16 +320,15 @@ async def submit_game_stats(stats: GameStatsRequest, current_user: User = Depend
         date_played=datetime.utcnow(),
         challenge_date=challenge_date,
         mode=mode,
-        song_id_str = str(song.id),
-
+        song_id_str=str(song.id),
 
     )
 
     await new_stat.insert()
     return {"message": "Stats saved!", "score": new_stat.score}
 
-@app.get("/game/history", response_model=List[GameHistoryItem])
 
+@app.get("/game/history", response_model=List[GameHistoryItem])
 async def get_user_history(current_user: User = Depends(get_current_user)):
     history = await GameStats.find(
         GameStats.user_id.id == current_user.id
@@ -347,6 +352,12 @@ async def get_user_history(current_user: User = Depends(get_current_user)):
             except Exception:
                 pass
 
+        challenge_date = getattr(game, "challenge_date", None)
+        mode = (getattr(game, "mode", None) or "daily")
+
+        if not challenge_date and game.date_played:
+            challenge_date = date_to_key(game.date_played.date())
+
         results.append({
             "date": game.date_played.isoformat() if game.date_played else None,
             "song": song_title,
@@ -354,8 +365,8 @@ async def get_user_history(current_user: User = Depends(get_current_user)):
             "score": game.score,
             "solved": game.solved,
             "guesses": len(game.guesses),
-            "challenge_date": getattr(game, "challenge_date", None),
-            "mode": getattr(game, "mode", None),
+            "challenge_date": challenge_date,
+            "mode": mode,
             "song_id": sid,
         })
 
@@ -367,15 +378,15 @@ async def get_user_history(current_user: User = Depends(get_current_user)):
 @app.websocket("/ws/multiplayer/{player_id}")
 async def multiplayer_websocket(websocket: WebSocket, player_id: str):
     await manager.connect(websocket, player_id)
-    
+
     try:
         while True:
             data = await websocket.receive_text()
             message = json.loads(data)
-            
+
             msg_type = message.get("type")
             payload = message.get("payload", {})
-            
+
             if msg_type == "CREATE_ROOM":
                 username = payload.get("username")
                 game_mode = payload.get("game_mode", "competitive")  # Default to competitive
@@ -397,21 +408,22 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                 except Exception as e:
                     print(f"Error fetching songs: {e}")
                     songs = []
-                
+
                 if not songs:
-                    await manager.send_personal_message({"type": "ERROR", "payload": {"message": "Failed to create room"}}, player_id)
+                    await manager.send_personal_message(
+                        {"type": "ERROR", "payload": {"message": "Failed to create room"}}, player_id)
                     continue
-                
+
                 room_code = await manager.create_room(player_id, username, songs, game_mode)
                 room = manager.get_room(room_code)
                 await manager.send_personal_message({"type": "ROOM_CREATED", "payload": room.to_dict()}, player_id)
-                
+
             elif msg_type == "JOIN_ROOM":
                 username = payload.get("username")
                 room_code = payload.get("room_code")
-                
+
                 success = await manager.join_room(player_id, username, room_code)
-                
+
                 if success:
                     room = manager.get_room(room_code)
                     if room:
@@ -424,10 +436,12 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                             }
                         }, room_code)
                     else:
-                        await manager.send_personal_message({"type": "ERROR", "payload": {"message": "Room no longer exists"}}, player_id)
+                        await manager.send_personal_message(
+                            {"type": "ERROR", "payload": {"message": "Room no longer exists"}}, player_id)
                 else:
-                    await manager.send_personal_message({"type": "ERROR", "payload": {"message": "Failed to join room"}}, player_id)
-                    
+                    await manager.send_personal_message(
+                        {"type": "ERROR", "payload": {"message": "Failed to join room"}}, player_id)
+
             elif msg_type == "LEAVE_ROOM":
                 room = manager.get_player_room(player_id)
                 if room:
@@ -442,7 +456,7 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                             "room": room.to_dict() if room_code in manager.rooms else None
                         }
                     }, room_code)
-                    
+
             elif msg_type == "START_GAME":
                 success = await manager.start_game(player_id)
                 if success:
@@ -462,7 +476,7 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                         print(f"Error fetching stems: {e}")
                         stems = {}
                         song_info = {}
-                    
+
                     await manager.broadcast_to_room({
                         "type": "GAME_STARTED",
                         "payload": {
@@ -473,8 +487,9 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                         }
                     }, room.code)
                 else:
-                    await manager.send_personal_message({"type": "ERROR", "payload": {"message": "Cannot start game"}}, player_id)
-            
+                    await manager.send_personal_message({"type": "ERROR", "payload": {"message": "Cannot start game"}},
+                                                        player_id)
+
             elif msg_type == "CHANGE_GAME_MODE":
                 room = manager.get_player_room(player_id)
                 if room and room.host_id == player_id and room.status == "waiting":
@@ -485,7 +500,7 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                             "type": "ROOM_UPDATE",
                             "payload": room.to_dict()
                         }, room.code)
-                    
+
             elif msg_type == "GUESS_SUBMIT":
                 guess = payload.get("guess")
                 time_taken = payload.get("time_taken")
@@ -511,19 +526,19 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
                                 "room": room_data  # Include full room state for cooperative mode
                             }
                         }, room.code)
-                        
+
                         # Background task handles song_complete to avoid race conditions
-                        
+
             elif msg_type == "MUTE_TRACK":
                 track = payload.get("track")
                 volume = payload.get("volume")
                 await manager.mute_track(player_id, track, volume)
-                
+
             elif msg_type == "UPDATE_STATE":
                 room = manager.get_player_room(player_id)
                 if room:
                     await manager.broadcast_to_room({"type": "UPDATE_STATE", "payload": room.to_dict()}, room.code)
-                    
+
     except WebSocketDisconnect:
         manager.disconnect(player_id)
         room = manager.get_player_room(player_id)
@@ -535,6 +550,7 @@ async def multiplayer_websocket(websocket: WebSocket, player_id: str):
 
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
 
 def parse_yyyy_mm_dd(date_str: str) -> date_type:
     """
@@ -548,9 +564,11 @@ def parse_yyyy_mm_dd(date_str: str) -> date_type:
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid date value.")
 
+
 def date_to_key(d: date_type) -> str:
     """Format a date as YYYY-MM-DD."""
     return d.strftime("%Y-%m-%d")
+
 
 def seeded_pick_song(songs: list[Song], d: date_type) -> Song:
     """
@@ -560,6 +578,7 @@ def seeded_pick_song(songs: list[Song], d: date_type) -> Song:
     seed = int(d.strftime("%Y%m%d"))
     rng = random.Random(seed)
     return rng.choice(songs)
+
 
 async def get_or_create_daily_song(date_str: str) -> Song:
     """
