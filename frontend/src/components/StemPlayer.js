@@ -54,7 +54,7 @@ export default {
         players[stem] = new Howl({
           src: [props.song.stems[stem]],
           format: ['mp3'],
-          html5: true, // Use HTML5 Audio for better iOS compatibility
+          html5: false, // Web Audio API for precise sync and volume control
           preload: true,
           volume: 0,
           onload: () => {
@@ -80,14 +80,16 @@ export default {
           finalVol = (stemMapping[activeTab.value] === stem) ? 1.0 : 0
         }
         
-        // Use fade for smoother volume changes and better iOS compatibility
-        players[stem].fade(players[stem].volume(), finalVol, 50)
+        players[stem].volume(finalVol)
       })
     }
 
     const startPlayback = async () => {
       if (Howler.ctx && Howler.ctx.state === 'suspended') await Howler.ctx.resume()
-
+// iOS Safari requires user interaction to unlock audio context
+      if (Howler.ctx && Howler.ctx.state === 'suspended') {
+        await Howler.ctx.resume()
+      }
       emit('started')
       isPlaying.value = true
       currentTime.value = 0
