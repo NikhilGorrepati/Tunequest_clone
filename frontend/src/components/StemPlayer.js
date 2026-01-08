@@ -85,21 +85,23 @@ export default {
     }
 
     const startPlayback = async () => {
-      if (Howler.ctx && Howler.ctx.state === 'suspended') await Howler.ctx.resume()
-// iOS Safari requires user interaction to unlock audio context
+      // iOS Safari requires user interaction to unlock audio context
       if (Howler.ctx && Howler.ctx.state === 'suspended') {
         await Howler.ctx.resume()
       }
+
       emit('started')
       isPlaying.value = true
       currentTime.value = 0
-      updateLiveVolumes()
       
       // Start ALL at once
       stems.forEach(s => {
         players[s].seek(0)
         players[s].play()
       })
+      
+      // Update volumes AFTER playback starts (critical for iOS)
+      setTimeout(() => updateLiveVolumes(), 100)
 
       // Sync logic to prevent drifting
       syncInterval = setInterval(() => {
