@@ -7,28 +7,58 @@
   <div class="filter-bar card">
     <div class="search-box">
       <span class="search-icon"></span>
-      <input v-model="searchQuery" type="text" placeholder="Search by day or date..." class="search-input" />
+      <input
+        v-model="searchQuery"
+        type="text"
+        placeholder="Search by day or date..."
+        class="search-input"
+      />
     </div>
     <div class="filter-tabs">
-      <button v-for="t in ['All', 'Solved', 'Unsolved']" :key="t" 
-              :class="['filter-btn', { active: activeFilter === t }]"
-              @click="activeFilter = t">
+      <button
+        v-for="t in ['All', 'Solved', 'Unsolved']"
+        :key="t"
+        :class="['filter-btn', { active: activeFilter === t }]"
+        @click="activeFilter = t"
+      >
         {{ t }}
       </button>
     </div>
   </div>
+  <div v-if="isLoading" class="subtitle" style="text-align: center; margin-bottom: 20px">
+    Loading archive...
+  </div>
 
-  <div class="archive-grid">
-    <div v-for="day in filteredDays" :key="day.id" class="archive-card card" @click="playDay(day.id)">
+  <div
+    v-else-if="error"
+    class="subtitle"
+    style="text-align: center; margin-bottom: 20px; color: var(--danger)"
+  >
+    {{ error }}
+  </div>
+  <div v-else class="archive-grid">
+    <div
+      v-for="day in filteredDays"
+      :key="day.date"
+      class="archive-card card"
+      @click="playDay(day)"
+    >
       <div class="card-top">
         <span class="date-label">{{ day.date }}</span>
-        <span :class="['status-icon', day.solved ? 'solved' : 'unsolved']">
-          {{ day.solved ? 'Solved' : 'Unsolved' }}
-        </span>
+        <span v-if="day.solved === true" class="status-icon solved" title="Solved">✓</span>
+        <span
+          v-else-if="day.played && day.solved === false"
+          class="status-icon unsolved"
+          title="Unsolved"
+          >✕</span
+        >
+        <span v-else class="status-icon unsolved" style="opacity: 0.35" title="Unplayed">—</span>
       </div>
       <h2 class="day-title">Day {{ day.id }}</h2>
       <div class="card-bottom">
-        <span v-if="day.solved" class="attempts-text">{{ day.attempts }}/6 attempts</span>
+        <span v-if="day.played && day.attempts != null" class="attempts-text">
+          {{ day.attempts }}/6 attempts
+        </span>
       </div>
     </div>
   </div>
