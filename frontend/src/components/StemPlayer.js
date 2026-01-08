@@ -54,7 +54,7 @@ export default {
         players[stem] = new Howl({
           src: [props.song.stems[stem]],
           format: ['mp3'],
-          html5: false, // Essential for sync
+          html5: true, // Use HTML5 Audio for better iOS compatibility
           preload: true,
           volume: 0,
           onload: () => {
@@ -79,7 +79,9 @@ export default {
           // Solo Mode: only play if this specific tab matches the stem
           finalVol = (stemMapping[activeTab.value] === stem) ? 1.0 : 0
         }
-        players[stem].volume(finalVol)
+        
+        // Use fade for smoother volume changes and better iOS compatibility
+        players[stem].fade(players[stem].volume(), finalVol, 50)
       })
     }
 
