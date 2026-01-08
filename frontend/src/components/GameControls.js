@@ -56,11 +56,11 @@ export default {
 
     const calculateFinalScore = (won, guessCount, timeTakenSeconds) => {
       if (!won) return 0
-      const basePotential = 1000
-      const multiplier = (maxGuesses - guessCount + 1)
-      const timePenalty = Math.min(Math.round(timeTakenSeconds * 5), 300) 
-      const finalScore = (basePotential * multiplier) - timePenalty
-      return Math.max(finalScore, 100) 
+      const basePotential = 100
+      const accuracyBonus = (maxGuesses - guessCount) * 10 // 0-50 bonus points
+      const timePenalty = Math.min(Math.round(timeTakenSeconds * 0.5), 50) // max 50 point penalty
+      const finalScore = basePotential + accuracyBonus - timePenalty
+      return Math.max(finalScore, 10) 
     }
 
     const handleGuess = (song) => {

@@ -5,10 +5,10 @@
 
 export class ScoreCalculator {
   constructor(config = {}) {
-    this.basePotential = config.basePotential || 10000
+    this.basePotential = config.basePotential || 100
     this.maxGuesses = config.maxGuesses || 6
-    this.timePenaltyRate = config.timePenaltyRate || 10 // points per second
-    this.guessPenalty = config.guessPenalty || 500 // points per wrong guess
+    this.timePenaltyRate = config.timePenaltyRate || 0.1 // points per second
+    this.guessPenalty = config.guessPenalty || 5 // points per wrong guess
   }
 
   /**
@@ -38,12 +38,12 @@ export class ScoreCalculator {
   calculateSinglePlayerScore({ timeTaken, guessCount, won = true }) {
     if (!won) return 0
 
-    const basePotential = 1000
-    const accuracyMultiplier = this.maxGuesses - guessCount + 1 // 6th -> 1x, 1st -> 6x
-    const timePenalty = Math.min(Math.round(timeTaken * 5), 300)
+    const basePotential = 100
+    const accuracyBonus = (this.maxGuesses - guessCount) * 10 // 0-50 bonus points for fewer guesses
+    const timePenalty = Math.min(Math.round(timeTaken * 0.5), 50) // max 50 point penalty
     
-    const finalScore = (basePotential * accuracyMultiplier) - timePenalty
-    return Math.max(finalScore, 100) // Minimum 100 points
+    const finalScore = basePotential + accuracyBonus - timePenalty
+    return Math.max(finalScore, 10) // Minimum 10 points
   }
 
   /**

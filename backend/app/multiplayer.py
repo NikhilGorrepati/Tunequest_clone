@@ -127,16 +127,16 @@ class GameRoom:
         return [p.to_dict() for p in sorted_players]
     
     def calculate_score(self, guesses_count: int, time_taken: float, information_level: int) -> int:
-        base_points = 10000
+        base_points = 100
         time_taken = time_taken or 0
-        time_penalty = int(time_taken * 10)
-        guess_penalty = (guesses_count - 1) * 500
+        time_penalty = int(time_taken * 0.1)
+        guess_penalty = (guesses_count - 1) * 5
         
         info_multipliers = {1: 1.0, 2: 0.8, 3: 0.6, 4: 0.4, 5: 0.3}
         info_multiplier = info_multipliers.get(information_level, 0.3)
         
         score = (base_points - time_penalty - guess_penalty) * info_multiplier
-        return max(100, int(score))
+        return max(10, int(score))
     
     def validate_guess(self, guess: str) -> bool:
         guess_normalized = guess.lower().strip().replace(" ", "").replace("'", "")
