@@ -1,4 +1,5 @@
 import { ref, onMounted, computed } from 'vue'
+import { useRoute } from 'vue-router'
 import StemPlayer from '../components/StemPlayer.vue'
 import GameControls from '../components/GameControls.vue'
 import { useAuthStore } from '../stores/auth'
@@ -10,6 +11,7 @@ export default {
   },
   setup() {
     const auth = useAuthStore()
+    const route = useRoute()
     const dailySong = ref(null)
     const error = ref(null)
     const isLoading = ref(true)
@@ -19,11 +21,31 @@ export default {
     const guessHistoryCount = ref(0)
 
     const currentDate = computed(() => {
+      // If viewing an archive date, show that date
+      if (route.params.date) {
+        const archiveDate = new Date(route.params.date)
+        return archiveDate.toLocaleDateString('en-US', {
+          month: 'long',
+          day: 'numeric',
+          year: 'numeric'
+        })
+      }
+      // Otherwise show today
       return new Date().toLocaleDateString('en-US', {
         month: 'long',
         day: 'numeric',
         year: 'numeric'
       })
+    })
+
+    const challengeDate = computed(() => {
+      // Return the archive date if present, otherwise null (will use server date)
+      return route.params.date || null
+    })
+
+    const gameMode = computed(() => {
+      // Return 'archive' if viewing an archive date, otherwise 'daily'
+      return route.params.date ? 'archive' : 'daily'
     })
 
     const handleStartTimer = () => {
@@ -42,7 +64,13 @@ export default {
           headers['Authorization'] = `Bearer ${auth.token}`
         }
         
-        const response = await fetch(`${apiUrl}/daily-song`, { headers })
+        // Check if we're viewing an archive date
+        const archiveDate = route.params.date
+        const endpoint = archiveDate 
+          ? `${apiUrl}/daily-song/${archiveDate}`
+          : `${apiUrl}/daily-song`
+        
+        const response = await fetch(endpoint, { headers })
 
         if (!response.ok) throw new Error('Failed to connect to backend')
 
@@ -80,6 +108,8 @@ export default {
       startTime,
       guessHistoryCount,
       currentDate,
+      challengeDate,
+      gameMode,
       handleStartTimer,
       fetchSong,
       onGameOver

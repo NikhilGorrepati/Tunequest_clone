@@ -9,7 +9,9 @@ export default {
     correctTitle: String,
     correctArtist: String, // Added for hint logic
     lyrics: String,        // Added for hint logic
-    startTime: Number 
+    startTime: Number,
+    challengeDate: String,
+    mode: String
   },
   emits: ['game-over', 'guess-made'],
   setup(props, { emit }) {
@@ -112,7 +114,9 @@ export default {
             time_taken: timeTaken,
             guesses: guesses.value.map(g => g.title),
             solved: won,
-            score: score
+            score: score,
+            challenge_date: props.challengeDate,
+            mode: props.mode
           })
         })
       } catch (err) { console.error("Failed to save stats:", err) }

@@ -61,6 +61,8 @@
         :correctArtist="dailySong.artist"   
         :lyrics="dailySong.lyrics_segment"   
         :startTime="startTime"
+        :challengeDate="challengeDate"
+        :mode="gameMode"
         @guess-made="(count) => (guessHistoryCount = count)"
         @game-over="onGameOver"
       />
